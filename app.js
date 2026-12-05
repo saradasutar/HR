@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.6.96",
+    FRONTEND_VERSION: "1.6.97",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -468,6 +468,14 @@ function showDashboard() {
 }
 
 function showLogin() {
+  if (refs.employeeDetailsDialog && refs.employeeDetailsDialog.open) refs.employeeDetailsDialog.close();
+  if (refs.employeeDetailsContent) refs.employeeDetailsContent.textContent = "";
+  if (refs.detailsEmployeeName) refs.detailsEmployeeName.textContent = "Employee details";
+  if (refs.detailsEmployeeSubtitle) refs.detailsEmployeeSubtitle.textContent = "";
+  if (refs.detailsAvatar) refs.detailsAvatar.textContent = "E";
+  if (refs.detailsStrengthStatus) refs.detailsStrengthStatus.textContent = "Not set";
+  if (refs.detailsPostSensitivity) refs.detailsPostSensitivity.textContent = "Post: Not set";
+  state.detailEmployeeCode = "";
   clearTimeout(state.sessionIdleTimer), clearTimeout(state.sessionWarningTimer), clearTimeout(state.sessionHeartbeatTimer), clearSessionWarning(), state.sessionIdleTimer = 0, state.sessionWarningTimer = 0, state.sessionHeartbeatTimer = 0, state.token || clearAuthSessionStorage(), refs.loginView.hidden = !1, refs.dashboardView.hidden = !0, refs.changePasswordButton.hidden = !0, refs.stickyFocusNote.hidden = !0, refs.stickySideTab.hidden = !0, refs.dashboardSidebar.classList.remove("mobile-open"), refs.sidebarBackdrop.hidden = !0, updateSessionSecurityText(), scheduleBackendVersionProbe(), setTimeout(() => refs.username.focus(), 20)
 }
 async function logout() {
@@ -3285,29 +3293,93 @@ async function deleteStickyNote(e) {
   }
 }
 
+/* Profile workspace 2.0. Read-only derived information; existing employee editor remains authoritative. */
+function hrProfileDate_(value) {
+  const iso = toIsoDate(value), date = iso ? parseDate(iso) : null;
+  return date && toIsoLocal(date) === iso ? date : null;
+}
+
+function hrProfileMonths_(start, end) {
+  if (!start || !end || start > end) return null;
+  const months = (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth();
+  return Math.max(0, months - (end.getDate() < start.getDate() ? 1 : 0));
+}
+
+function hrProfileDuration_(months) {
+  if (months == null) return "Not available";
+  if (months === 0) return "Less than 1 month";
+  const years = Math.floor(months / 12), remainder = months % 12;
+  return [years ? years + " yr" : "", remainder ? remainder + " mo" : ""].filter(Boolean).join(" ");
+}
+
+function hrProfileSummary_(employee, pendingCount) {
+  const today = hrProfileDate_(isoToday()), joining = hrProfileDate_(employee["DoJ Govt"]),
+    office = hrProfileDate_(employee["DoJ in Current Office"] || employee["DoJ in ADG"]),
+    retirement = hrProfileDate_(employee.DoR), relieving = hrProfileDate_(employee["Relieving Date"]),
+    present = isPresentStrengthStatus(strengthStatus(employee)),
+    retired = ["Retired", "Retired Oth Off"].includes(strengthStatus(employee)),
+    end = present ? today : retired ? (relieving || retirement) : null;
+  const elapsed = end && end <= today ? hrProfileDuration_(hrProfileMonths_(joining, end)) : "Not available";
+  const tenureEnd = present ? today : relieving && relieving <= today ? relieving : retired && retirement && retirement <= today ? retirement : null;
+  const tenure = hrProfileDuration_(hrProfileMonths_(office, tenureEnd));
+  const days = retirement && today ? Math.round((Date.UTC(retirement.getFullYear(),retirement.getMonth(),retirement.getDate()) - Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())) / 86400000) : null;
+  const countdown = !present ? "Not applicable" : days === null ? "Not recorded" : days < 0 ? "Date passed — verify" : days === 0 ? "Today" : days + " days";
+  return [
+    ["Elapsed since Govt joining", elapsed, "Calendar duration; not qualifying service", ""],
+    ["Current-office tenure", tenure, "From recorded office joining date", ""],
+    ["Recorded retirement", countdown, retirement ? formatDate(toIsoLocal(retirement)) : "No valid retirement date", present && days !== null && days <= 365 ? "attention" : ""],
+    ["Pending work", pendingCount == null ? "Not configured" : String(pendingCount), "Non-empty recorded work lines", ""]
+  ];
+}
+
+function hrProfileSection_(key, title, fields, employee, extra = "") {
+  return '<section class="detail-section hr-profile-section" data-hr-profile-section="' + escapeAttribute(key) + '"><h3>' + escapeHtml(title) + '</h3>' + (fields.length ? '<dl>' + fields.map(field => detailRow(field, employee[field])).join("") + '</dl>' : "") + extra + '</section>';
+}
+
 function openEmployeeDetails(e) {
-  if (!e) return;
+  if (!e || !state.token || refs.dashboardView.hidden) return;
   state.detailEmployeeCode = e["Employee Code"] || "";
-  const t = e["Employee Name"] || "Employee details",
-    r = e.Designation || "Designation not recorded",
-    s = e["Employee Code"] || "No employee code",
-    o = strengthStatus(e),
-    i = sensitivityStatus(e);
-  refs.detailsAvatar.textContent = initials(t), refs.detailsEmployeeName.textContent = t, refs.detailsEmployeeSubtitle.textContent = `${r} · ${s}`, refs.detailsStrengthStatus.className = `badge strength ${strengthClass(o)}`, refs.detailsStrengthStatus.textContent = o, refs.detailsPostSensitivity.className = `badge sensitivity ${sensitivityClass(i)}`, refs.detailsPostSensitivity.textContent = `Post: ${i}`;
-  const n = completedWorkHistoryColumnKey(),
-    a = state.columns.filter((e, t, r) => e !== n && r.indexOf(e) === t),
-    l = DETAIL_SECTIONS.map(e => ({
-      title: e.title,
-      fields: e.fields.filter(e => a.includes(e))
-    })).filter(e => e.fields.length),
-    d = new Set(l.flatMap(e => e.fields)),
-    c = a.filter(e => !d.has(e));
-  c.length && l.push({
-    title: "Additional information",
-    fields: c
-  });
-  const u = n ? completedWorkHistoryDetailsMarkup(e[n]) : "";
-  refs.employeeDetailsContent.innerHTML = l.map(t => `\n    <section class="detail-section">\n      <h3>${escapeHtml(t.title)}</h3>\n      <dl>${t.fields.map(t=>detailRow(t,e[t])).join("")}</dl>\n    </section>\n  `).join("") + u, refs.detailsEditButton.hidden = "admin" !== state.role, refs.employeeDetailsDialog.open || refs.employeeDetailsDialog.showModal()
+  const t = e["Employee Name"] || "Employee details", r = e.Designation || "Designation not recorded",
+    s = e["Employee Code"] || "No employee code", o = strengthStatus(e), i = sensitivityStatus(e);
+  refs.detailsAvatar.textContent = initials(t);
+  refs.detailsEmployeeName.textContent = t;
+  refs.detailsEmployeeSubtitle.textContent = r + " · " + s;
+  refs.detailsStrengthStatus.className = "badge strength " + strengthClass(o);
+  refs.detailsStrengthStatus.textContent = o;
+  refs.detailsPostSensitivity.className = "badge sensitivity " + sensitivityClass(i);
+  refs.detailsPostSensitivity.textContent = "Post: " + i;
+
+  const historyKey = completedWorkHistoryColumnKey(), pendingKey = pendingWorkColumnKey();
+  const fields = state.columns.filter((field, index, list) => field !== historyKey && list.indexOf(field) === index);
+  const groups = DETAIL_SECTIONS.map((section, index) => ({key: ["identity","service","personal","admin"][index],title:section.title,fields:section.fields.filter(field => fields.includes(field))})).filter(section => section.fields.length);
+  const assigned = new Set(groups.flatMap(section => section.fields));
+  const custom = fields.filter(field => !assigned.has(field) && field !== pendingKey);
+  const pending = pendingKey ? pendingWorkItems(e[pendingKey]) : null;
+  if (pendingKey || historyKey) groups.push({key:"work",title:"Pending & completed work",fields:pendingKey ? [pendingKey] : [],extra:historyKey ? completedWorkHistoryDetailsMarkup(e[historyKey]) : ""});
+  if (custom.length) groups.push({key:"custom",title:"Additional information",fields:custom});
+  const milestones = [
+    ["Government joining",e["DoJ Govt"]],
+    ["Current office joining",e["DoJ in Current Office"] || e["DoJ in ADG"]],
+    ["Relieving / exit",e["Relieving Date"]],
+    ["Recorded retirement",e.DoR]
+  ].map(([label,value]) => [label,hrProfileDate_(value)]).filter(item => item[1]).sort((a,b) => a[1]-b[1]);
+  const milestoneMarkup = '<section class="hr-profile-milestones" data-hr-profile-section="service"><h3>Recorded service milestones</h3>' +
+    (milestones.length ? '<ol>' + milestones.map(([label,date])=>'<li><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(formatDate(toIsoLocal(date)))+'</strong></li>').join("")+'</ol>' : '<p class="detail-empty">No valid service milestone dates recorded.</p>') +
+    '<p>Based only on recorded dates; not a verified service book or posting history.</p></section>';
+  const tabs = [{key:"all",title:"All details"}].concat(groups.map(({key,title})=>({key,title:key==="identity"?"Identity":key==="service"?"Service":key==="personal"?"Personal & contact":key==="admin"?"Administration":key==="work"?"Work history":title})));
+  const summary = hrProfileSummary_(e, pending === null ? null : pending.length);
+  refs.employeeDetailsContent.innerHTML =
+    '<div class="hr-profile-summary" aria-label="Service snapshot">' + summary.map(([label,value,note,tone])=>'<div class="hr-profile-metric '+tone+'"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong><small>'+escapeHtml(note)+'</small></div>').join("") + '</div>' +
+    '<nav class="hr-profile-tabs" aria-label="Employee profile sections">' + tabs.map(({key,title})=>'<button type="button" data-hr-profile-tab="'+escapeAttribute(key)+'" aria-pressed="'+String(key==="all")+'">'+escapeHtml(title)+'</button>').join("") + '</nav>' +
+    groups.map(group=>hrProfileSection_(group.key,group.title,group.fields,e,group.extra)).join("") + milestoneMarkup;
+  refs.employeeDetailsContent.querySelectorAll("[data-hr-profile-tab]").forEach(button=>button.addEventListener("click",()=>{
+    const selected = button.dataset.hrProfileTab;
+    refs.employeeDetailsContent.querySelectorAll("[data-hr-profile-tab]").forEach(tab=>tab.setAttribute("aria-pressed",String(tab===button)));
+    refs.employeeDetailsContent.querySelectorAll("[data-hr-profile-section]").forEach(section=>section.hidden=selected!=="all" && section.dataset.hrProfileSection!==selected);
+  }));
+  refs.employeeDetailsContent.scrollTop = 0;
+  refs.detailsEditButton.hidden = "admin" !== state.role;
+  if (!refs.employeeDetailsDialog.open) refs.employeeDetailsDialog.showModal();
 }
 
 function completedWorkHistoryDetailsMarkup(e) {
