@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261205-registers-2" as="script">
+  <link rel="preload" href="app.js?v=20261205-work-2" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -195,6 +195,50 @@
 }
 }
 </style>
+<style id="hr-work-v2">
+@media screen{
+#hrWorkDialog{width:min(1120px,calc(100vw - 24px))!important;max-width:1120px!important;max-height:calc(100dvh - 24px)!important;padding:0!important;overflow:hidden!important}
+#hrWorkDialog .hr-work-sheet{display:flex;flex-direction:column;max-height:calc(100dvh - 28px);background:#f5f9fb;color:#183e50;min-height:0}
+#hrWorkDialog .modal-header,#hrWorkDialog .modal-footer{flex:0 0 auto}
+#hrWorkDialog .hr-work-body{min-height:0;overflow:auto;padding:12px;overscroll-behavior:contain}
+#hrWorkDialog [hidden]{display:none!important}
+#hrWorkDialog .hr-work-status{margin:0 0 10px;padding:8px 10px;font-size:12px;line-height:1.5;background:#e9f3f6;border:1px solid #cce0e5;border-radius:7px}
+#hrWorkDialog .hr-work-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0 0 10px}
+#hrWorkDialog .hr-work-summary>div{display:flex;flex-direction:column;gap:5px;padding:10px;border:1px solid #d3e4e8;border-radius:8px;background:white;min-width:0}
+#hrWorkDialog .hr-work-summary small{font-size:11px;line-height:1.3;font-weight:650}
+#hrWorkDialog .hr-work-summary strong{font-size:23px;color:#12676e}
+#hrWorkDialog .hr-work-summary>div:nth-child(4) strong,#hrWorkDialog .hr-work-past{color:#a13b33;font-weight:700}
+#hrWorkDialog .hr-work-tools{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-bottom:10px}
+#hrWorkDialog :is(.hr-work-tools,.hr-work-form) label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;font-weight:650}
+#hrWorkDialog .hr-work-tools label{flex:1 1 145px}
+#hrWorkDialog :is(input,select){min-height:38px;width:100%;background:#fff;color:#183e50;border:1px solid #bfd4dc;border-radius:7px;padding:7px;font-size:13px}
+#hrWorkDialog .hr-work-tools button,#hrWorkDialog .hr-work-form button{min-height:38px}
+#hrWorkDialog .hr-work-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:12px;margin:10px 0;background:white;border:1px solid #c4dce0;border-radius:9px}
+#hrWorkDialog .hr-work-form h3,#hrWorkDialog .hr-work-subject,#hrWorkDialog .hr-work-form-note,#hrWorkDialog .hr-work-error,#hrWorkDialog .hr-work-form-actions{grid-column:1/-1}
+#hrWorkDialog .hr-work-form h3{margin:0;font-size:15px}
+#hrWorkDialog .hr-work-form-note,#hrWorkDialog .hr-work-note,#hrWorkDialog .hr-work-error{font-size:12px;line-height:1.4;margin:5px 0}
+#hrWorkDialog .hr-work-error{color:#a13b33}
+#hrWorkDialog .hr-work-form-actions{display:flex;gap:8px;justify-content:flex-end}
+#hrWorkDialog .hr-work-results{display:grid;gap:6px}
+#hrWorkDialog .hr-work-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,auto) auto;gap:10px;align-items:center;padding:10px;border:1px solid #d4e3e8;border-radius:8px;background:white;overflow-wrap:anywhere;font-size:12px}
+#hrWorkDialog .hr-work-row small{display:block;color:#52717e;font-size:11px}
+#hrWorkDialog .hr-work-row strong{display:block;margin:4px 0;font-size:14px}
+#hrWorkDialog .hr-work-row p{margin:2px 0;color:#426270}
+#hrWorkDialog .hr-work-actions{display:flex;flex-wrap:wrap;gap:5px}
+#hrWorkDialog .hr-work-actions button{min-height:35px;background:#edf6f7;color:#175460;border:1px solid #bad6db;border-radius:6px;padding:5px 9px;font-size:12px;font-weight:650}
+#hrWorkDialog .hr-work-empty{padding:16px;text-align:center}
+#hrWorkDialog :is(button,input,select):focus-visible{outline:2px solid #0d9488;outline-offset:2px}
+@media(max-width:700px){
+#hrWorkDialog .hr-work-body{padding:8px}
+#hrWorkDialog .hr-work-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+#hrWorkDialog .hr-work-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+#hrWorkDialog .hr-work-row{grid-template-columns:1fr;gap:6px}
+#hrWorkDialog .hr-work-actions button{min-height:40px}
+#dashboardView .hr-mobile-shortcuts{display:flex;overflow-x:auto;gap:4px;scrollbar-width:thin}
+#dashboardView .hr-mobile-shortcuts button{flex:0 0 auto;min-width:82px;padding:6px 9px;font-size:11px}
+}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -245,7 +289,7 @@
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.6.99</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.7.0</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -259,6 +303,7 @@
       <div class="sidebar-brand"><span class="sidebar-brand-icon">HR</span><span class="sidebar-brand-text">Command Centre</span></div>
       <button id="sidebarHomeButton" class="sidebar-nav-item is-home" type="button"><span class="sidebar-nav-icon" aria-hidden="true">🏠</span><span class="sidebar-nav-label">Employee Directory</span></button>
       <button id="hrAttentionButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Administrative Attention Centre"><span class="sidebar-nav-icon" aria-hidden="true">◉</span><span class="sidebar-nav-label">Attention Centre</span></button>
+      <button id="hrWorkButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Pending Work Centre"><span class="sidebar-nav-icon" aria-hidden="true">☷</span><span class="sidebar-nav-label">Pending Work</span></button>
       <p class="sidebar-section-label">Quick access</p>
       <button id="stickyNotesButton" class="sidebar-nav-item sticky-launch-btn" type="button" aria-haspopup="dialog" title="Target / Reminder"><span class="sidebar-nav-icon" aria-hidden="true">📌</span><span class="sidebar-nav-label">Target / Reminder</span><b id="stickyActiveCount">0</b></button>
       <button id="workDiaryButton" class="sidebar-nav-item diary-launch-btn" type="button" aria-haspopup="dialog" title="Work Diary — search, calendar, print"><span class="sidebar-nav-icon" aria-hidden="true">📔</span><span class="sidebar-nav-label">Work Diary</span><b id="workDiaryCount">0</b></button>
@@ -306,7 +351,7 @@
           </div>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.6.99</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.7.0</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -346,6 +391,7 @@
         <button type="button" data-hr-shortcut="stickyNotesButton">Reminders</button>
         <button type="button" data-hr-shortcut="reportsButton">Reports</button>
         <button type="button" data-hr-shortcut="hrServiceButton">Registers</button>
+        <button type="button" data-hr-shortcut="hrWorkButton">Pending work</button>
       </nav>
       <section class="data-panel">
         <div class="panel-heading">
@@ -455,6 +501,39 @@
     </div>
     <span id="stickyFocusResizeGrip" class="sticky-focus-resize-grip" role="separator" tabindex="0" aria-label="Drag to resize sticky note" title="Drag this corner to resize"></span>
   </aside>
+
+  <dialog id="hrWorkDialog" class="modal hr-work-modal" aria-labelledby="hrWorkTitle">
+    <div class="hr-work-sheet">
+      <header class="modal-header">
+        <div><p class="eyebrow accent">Administrative workflow</p><h2 id="hrWorkTitle">Pending Work Centre</h2><p>Employee-linked work, progress, priorities and completed history.</p></div>
+        <button type="button" class="modal-close" data-close-dialog="hrWorkDialog" aria-label="Close pending work centre">×</button>
+      </header>
+      <div class="hr-work-body">
+        <p class="hr-work-status" data-work-status role="status" aria-live="polite"></p>
+        <div class="hr-work-summary" data-work-summary></div>
+        <div class="hr-work-tools">
+          <label><span>Search</span><input type="search" data-work-search placeholder="Employee or work subject"></label>
+          <label><span>Progress</span><select data-work-filter><option value="open">All open items</option><option value="all">All work &amp; history</option><option value="P">Pending</option><option value="I">In progress</option><option value="W">Awaiting action</option><option value="U">Unclassified</option><option value="overdue">Past due</option><option value="C">Completed</option></select></label>
+          <label><span>Priority</span><select data-work-priority-filter><option value="">All priorities</option><option value="H">High</option><option value="N">Normal</option><option value="L">Low</option><option value="U">Not set</option></select></label>
+          <button type="button" class="primary-btn" data-work-add hidden>+ Add work item</button>
+        </div>
+        <form class="hr-work-form" data-work-form hidden>
+          <h3>Prepare work item</h3>
+          <label><span>Employee</span><select name="employee" data-work-employee required></select></label>
+          <label class="hr-work-subject"><span>Work subject</span><input name="subject" maxlength="500" required placeholder="Enter one work item"></label>
+          <label><span>Priority</span><select name="priority"><option value="U">Not set</option><option value="H">High</option><option value="N" selected>Normal</option><option value="L">Low</option></select></label>
+          <label><span>Progress</span><select name="progress"><option value="U">Unclassified</option><option value="P" selected>Pending</option><option value="I">In progress</option><option value="W">Awaiting action</option></select></label>
+          <label><span>Due date (optional)</span><input type="date" name="due"></label>
+          <p class="hr-work-form-note">The next step opens the existing employee editor. Choose Save employee to commit. Existing work text is retained unless you edit it.</p>
+          <p class="hr-work-error" data-work-error role="alert"></p>
+          <div class="hr-work-form-actions"><button type="button" class="soft-btn" data-work-cancel>Cancel</button><button type="submit" class="primary-btn">Prepare employee update</button></div>
+        </form>
+        <p class="hr-work-note">Older work lines remain unclassified until edited. Completion uses the existing dated history and must be saved in the employee editor.</p>
+        <div class="hr-work-results" data-work-results></div>
+      </div>
+      <footer class="modal-footer"><button type="button" class="soft-btn" data-close-dialog="hrWorkDialog">Close</button></footer>
+    </div>
+  </dialog>
 
   <dialog id="hrServiceDialog" class="modal hr-service-modal" aria-labelledby="hrServiceTitle">
     <div class="hr-service-sheet">
@@ -941,7 +1020,7 @@
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="app.js?v=20261205-registers-2"></script>
+  <script src="app.js?v=20261205-work-2"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
