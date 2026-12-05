@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.6.98",
+    FRONTEND_VERSION: "1.6.99",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -468,6 +468,7 @@ function showDashboard() {
 }
 
 function showLogin() {
+  hrRegisterReset_();
   hrAttentionReset_();
   if (refs.employeeDetailsDialog && refs.employeeDetailsDialog.open) refs.employeeDetailsDialog.close();
   if (refs.employeeDetailsContent) refs.employeeDetailsContent.textContent = "";
@@ -4072,3 +4073,155 @@ function hrAttentionInit_() {
   });
 }
 document.addEventListener("DOMContentLoaded",hrAttentionInit_);
+
+/* Service register workspace: read-only master data and unsaved strength planning inputs. */
+let hrRegisterRows_=[];
+let hrRegisterHeaders_=[];
+let hrRegisterSanction_=new Map();
+let hrRegisterMode_="retirement";
+function hrRegisterReset_(){
+  hrRegisterRows_=[];hrRegisterHeaders_=[];hrRegisterSanction_.clear();hrRegisterMode_="retirement";
+  const d=document.getElementById("hrServiceDialog");
+  if(d){if(d.open)d.close();d.querySelector("[data-service-results]").textContent="";d.querySelector("[data-service-summary]").textContent="";d.querySelector("[data-service-status]").textContent="";d.querySelector("[data-service-search]").value="";d.querySelector("[data-service-fields]").textContent="";}
+}
+function hrRegisterBuild_(mode,employees,today,fields=[],horizon=365){
+  const rows=[];
+  const present=employees.filter(e=>isPresentStrengthStatus(strengthStatus(e)));
+  const identity=e=>[String(e["Employee Name"]||"Not recorded"),String(e["Employee Code"]||""),String(e.Designation||"Not recorded"),strengthStatus(e)];
+  const row=(e,cells)=>({cells,code:String(e["Employee Code"]||"")});
+  if(mode==="strength"){
+    const groups=new Map();
+    for(const e of employees){
+      const group=String(e.Grp||"Not recorded").trim()||"Not recorded",designation=String(e.Designation||"Not recorded").trim()||"Not recorded";
+      const key=JSON.stringify([group,designation]);
+      if(!groups.has(key))groups.set(key,{group,designation,local:0,other:0,exited:0,unknown:0});
+      const g=groups.get(key),status=strengthStatus(e);
+      if(status==="Present")g.local++;
+      else if(status==="Present Oth Off")g.other++;
+      else if(["Relieved","Transferred","Retired","Relieved Oth Off","Transferred Oth Off","Retired Oth Off"].includes(status))g.exited++;
+      else g.unknown++;
+    }
+    for(const [key,g] of groups){
+      const sanctioned=hrRegisterSanction_.get(key);
+      rows.push({key,local:g.local,cells:[g.group,g.designation,String(g.local),String(g.other),String(g.exited),String(g.unknown),sanctioned==null?"":String(sanctioned),sanctioned==null?"Not assessed":String(sanctioned-g.local)]});
+    }
+    return {headers:["Group","Designation","Present (local)","Present (other office)","Exited","Status unclear","Sanctioned (input)","Difference (input − local)"],rows:rows.sort((a,b)=>a.cells[0].localeCompare(b.cells[0])||a.cells[1].localeCompare(b.cells[1]))};
+  }
+  if(mode==="retirement"){
+    for(const e of present){
+      const days=hrAttentionDays_(e.DoR,today);
+      if(days!==null&&days>horizon)continue;
+      rows.push({...row(e,[...identity(e),hrProfileDate_(e.DoR)?formatDate(e.DoR):"Not recorded / invalid",days===null?"Verify date":days<0?"Date passed — verify":days===0?"Today":days+" days"]),days:days===null?Infinity:days});
+    }
+    rows.sort((a,b)=>a.days-b.days||a.cells[0].localeCompare(b.cells[0]));
+    return {headers:["Employee","Code","Designation","Strength status","Recorded retirement","Time remaining"],rows};
+  }
+  if(mode==="sensitive"){
+    for(const e of present){
+      const office=e["DoJ in Current Office"]||e["DoJ in ADG"],date=hrProfileDate_(office),months=hrProfileMonths_(date,today);
+      rows.push({...row(e,[...identity(e),sensitivityStatus(e),date?formatDate(office):"Not recorded / invalid",hrProfileDuration_(months)]),months:months===null?-1:months});
+    }
+    rows.sort((a,b)=>b.months-a.months||a.cells[0].localeCompare(b.cells[0]));
+    return {headers:["Employee","Code","Designation","Strength status","Post classification","Office joining","Office tenure (not post tenure)"],rows};
+  }
+  if(mode==="macp"||mode==="apar"){
+    for(const e of present){
+      const joining=hrProfileDate_(e["DoJ Govt"]),months=hrProfileMonths_(joining,today);
+      const values=fields.map(field=>String(e[field]??"").trim()||"Not recorded");
+      rows.push(row(e,[...identity(e),...(mode==="macp"?[joining?formatDate(e["DoJ Govt"]):"Not recorded / invalid",hrProfileDuration_(months)]:[]),...values]));
+    }
+    rows.sort((a,b)=>a.cells[0].localeCompare(b.cells[0]));
+    return {headers:["Employee","Code","Designation","Strength status",...(mode==="macp"?["Government joining","Elapsed calendar service"]:[]),...fields.map(columnLabel)],rows};
+  }
+  for(const e of employees){
+    const joining=e["DoJ in Current Office"]||e["DoJ in ADG"];
+    const leaving=e["Relieving Date"];
+    rows.push(row(e,[...identity(e),hrProfileDate_(joining)?formatDate(joining):"Not recorded / invalid",hrProfileDate_(leaving)?formatDate(leaving):"Not recorded"]));
+  }
+  rows.sort((a,b)=>a.cells[0].localeCompare(b.cells[0]));
+  return {headers:["Employee","Code","Designation","Strength status","Current office joining","Recorded relieving"],rows};
+}
+function hrRegisterRender_(){
+  const d=document.getElementById("hrServiceDialog");
+  if(!d||!d.open||!state.token||refs.dashboardView.hidden)return;
+  const mode=hrRegisterMode_,loaded=Boolean(state.attentionEmployeeLoadedAt);
+  const status=d.querySelector("[data-service-status]"),fieldsBox=d.querySelector("[data-service-fields]"),horizonBox=d.querySelector("[data-service-horizon-wrap]");
+  horizonBox.hidden=mode!=="retirement";
+  fieldsBox.hidden=!["macp","apar"].includes(mode);
+  const fields=Array.from(fieldsBox.querySelectorAll("input:checked")).map(input=>input.value).filter(field=>state.columns.includes(field));
+  const notes={
+    retirement:"Present employees only (including other offices). Passed or missing dates are retained for verification.",
+    strength:"Present (local) excludes Present Oth Off. Enter approved local sanctioned figures for matching group/designation only. Inputs are temporary, not saved. Difference is arithmetic, not a certified vacancy position.",
+    sensitive:"Current-office tenure is not sensitive-post tenure. No rotation date or rule-based eligibility is assumed.",
+    macp:"Select existing MACP-related columns below. Elapsed calendar service is not qualifying service. No eligibility or due date is inferred.",
+    apar:"Select existing APAR-related columns below. No missing APAR or submission deadline is inferred without recorded reporting-year and status information.",
+    movement:"Current recorded joining and relieving dates only; this is not a complete transfer or posting history."
+  };
+  status.textContent=(loaded?"Directory loaded "+new Date(state.attentionEmployeeLoadedAt).toLocaleString("en-IN"):"Employee records not loaded. Close and use dashboard Refresh.")+" • "+notes[mode];
+  if(["macp","apar"].includes(mode)&&!fields.length)status.textContent+=" No source columns selected; this is a workforce reference list, not a completed register.";
+  const result=hrRegisterBuild_(mode,loaded?state.employees:[],hrProfileDate_(isoToday()),fields,Number(d.querySelector("[data-service-horizon]").value));
+  const search=d.querySelector("[data-service-search]").value.trim().toLowerCase();
+  hrRegisterHeaders_=result.headers;hrRegisterRows_=result.rows.filter(row=>!search||row.cells.join(" ").toLowerCase().includes(search));
+  d.querySelector("[data-service-summary]").textContent=loaded?hrRegisterRows_.length+" matching "+(mode==="strength"?"designation/group rows":"employee records"):"Data unavailable";
+  const target=d.querySelector("[data-service-results]");
+  target.innerHTML=hrRegisterRows_.length?'<table><thead><tr><th>Sl No.</th>'+result.headers.map(label=>'<th>'+escapeHtml(label)+'</th>').join("")+(mode==="strength"?"":"<th>Action</th>")+'</tr></thead><tbody>'+hrRegisterRows_.map((row,i)=>'<tr><td>'+(i+1)+'</td>'+row.cells.map((value,col)=>mode==="strength"&&col===6?'<td><input type="number" min="0" max="1000000" step="1" inputmode="numeric" aria-label="Temporary sanctioned strength for '+escapeAttribute(row.cells[0]+" "+row.cells[1])+'" data-service-sanction="'+i+'" value="'+escapeAttribute(value)+'" placeholder="Not set"></td>':'<td'+(mode==="strength"&&col===7?' data-service-difference="'+i+'"':'')+'>'+escapeHtml(value||"—")+'</td>').join("")+(mode==="strength"?"":'<td><button type="button" data-service-open="'+i+'"'+(row.code?"":" disabled")+'>Profile</button></td>')+'</tr>').join("")+'</tbody></table>':'<p class="hr-service-empty">No matching records in the loaded directory.</p>';
+  d.querySelector("[data-service-export]").disabled=!loaded||!hrRegisterRows_.length;
+  d.querySelectorAll("[data-service-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.serviceMode===mode)));
+}
+function hrRegisterFields_(){
+  const d=document.getElementById("hrServiceDialog"),box=d.querySelector("[data-service-fields]");
+  box.textContent="";
+  if(!["macp","apar"].includes(hrRegisterMode_))return;
+  const fields=state.columns.filter(field=>!CORE_COLUMNS.includes(field)&&!isCompletedWorkHistoryColumn(field)&&!isPendingWorkColumn(field));
+  const legend=document.createElement("p");legend.textContent="Choose relevant existing custom columns. If none exist, use Manage columns to create and populate appropriate source fields.";box.append(legend);
+  for(const field of fields){
+    const label=document.createElement("label"),input=document.createElement("input");
+    input.type="checkbox";input.value=field;
+    input.checked=new RegExp(hrRegisterMode_==="macp"?"\\bMACP\\b":"\\bAPAR\\b","i").test(columnLabel(field));
+    label.append(input,document.createTextNode(columnLabel(field)));box.append(label);
+  }
+}
+function hrRegisterCsv_(){
+  const d=document.getElementById("hrServiceDialog");
+  if(!state.token||!d.open||!hrRegisterRows_.length)return;
+  const safe=value=>{const s=String(value??"");return csvEscape(/^[\s]*[=+@\-\t\r]/.test(s)&&!/^-\d+$/.test(s)?"'"+s:s)};
+  const rows=[["Service register — "+hrRegisterMode_],["Reference date",isoToday()],["Basis",d.querySelector("[data-service-status]").textContent],["Sl No.",...hrRegisterHeaders_],...hrRegisterRows_.map((row,i)=>[i+1,...row.cells])];
+  downloadBlob(new Blob(["\ufeff"+rows.map(row=>row.map(safe).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),"HR-"+hrRegisterMode_+"-"+isoToday()+".csv");
+}
+function hrRegisterInit_(){
+  const d=document.getElementById("hrServiceDialog"),launch=document.getElementById("hrServiceButton");
+  if(!d||!launch)return;
+  launch.addEventListener("click",()=>{
+    if(!state.token||refs.dashboardView.hidden)return;
+    if(isMobileSidebarWidth())closeMobileSidebar();
+    hrRegisterMode_="retirement";d.querySelector("[data-service-search]").value="";
+    hrRegisterFields_();if(!d.open)d.showModal();hrRegisterRender_();
+  });
+  d.addEventListener("close",()=>{hrRegisterRows_=[];hrRegisterHeaders_=[];d.querySelector("[data-service-results]").textContent="";d.querySelector("[data-service-status]").textContent="";d.querySelector("[data-service-fields]").textContent="";});
+  d.querySelector("[data-service-search]").addEventListener("input",hrRegisterRender_);
+  d.querySelector("[data-service-horizon]").addEventListener("change",hrRegisterRender_);
+  d.querySelector("[data-service-fields]").addEventListener("change",hrRegisterRender_);
+  d.querySelector("[data-service-export]").addEventListener("click",hrRegisterCsv_);
+  d.addEventListener("input",event=>{
+    const input=event.target.closest("[data-service-sanction]");if(!input||!state.token||hrRegisterMode_!=="strength")return;
+    const i=Number(input.dataset.serviceSanction),row=hrRegisterRows_[i];if(!row)return;
+    const raw=input.value.trim(),value=Number(raw);
+    if(input.validity.badInput||raw&&(!Number.isInteger(value)||value<0||value>1000000)){input.setCustomValidity("Enter a whole number from 0 to 1000000");input.reportValidity();return;}
+    input.setCustomValidity("");
+    if(raw)hrRegisterSanction_.set(row.key,value);else hrRegisterSanction_.delete(row.key);
+    row.cells[6]=raw?String(value):"";row.cells[7]=raw?String(value-row.local):"Not assessed";
+    const cell=d.querySelector('[data-service-difference="'+i+'"]');if(cell)cell.textContent=row.cells[7];
+  });
+  d.addEventListener("click",event=>{
+    if(!state.token||refs.dashboardView.hidden)return;
+    const mode=event.target.closest("[data-service-mode]");
+    if(mode){hrRegisterMode_=mode.dataset.serviceMode;d.querySelector("[data-service-search]").value="";hrRegisterFields_();hrRegisterRender_();return;}
+    if(event.target.closest("[data-service-fr56]")){const button=document.getElementById("fr56Open");if(button&&!button.hidden&&!button.disabled){d.close();button.click();}return;}
+    if(event.target.closest("[data-service-clear-sanction]")){hrRegisterSanction_.clear();hrRegisterRender_();return;}
+    const open=event.target.closest("[data-service-open]");if(!open)return;
+    const row=hrRegisterRows_[Number(open.dataset.serviceOpen)];
+    const employee=row&&row.code?state.employees.find(e=>String(e["Employee Code"]||"")===row.code):null;
+    if(employee){d.close();openEmployeeDetails(employee);}else showToast("Employee record not found.",true);
+  });
+}
+document.addEventListener("DOMContentLoaded",hrRegisterInit_);
