@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.7.1",
+    FRONTEND_VERSION: "1.7.2",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -468,6 +468,7 @@ function showDashboard() {
 }
 
 function showLogin() {
+  hrAdminReportReset_();
   hrAlertReset_();
   hrWorkReset_();
   hrRegisterReset_();
@@ -2006,9 +2007,12 @@ function resetReportForm(e) {
 
 function updateReportControls() {
   const e = refs.reportType.value,
+
     t = "age" === e,
     r = Object.prototype.hasOwnProperty.call(DATE_REPORTS, e),
     s = ["strength", "sensitivity", "group", "category"].includes(e);
+  const adminField = document.getElementById("hrAdminReportSearchField");
+  if (adminField) adminField.hidden = !hrAdminReportSpec_(e);
   if (state.reportPrintColumns = null, refs.reportPrintColumnsField && renderReportPrintColumnsOptions(), refs.reportReferenceField.hidden = !t, refs.reportAgeMinField.hidden = !t, refs.reportAgeMaxField.hidden = !t, refs.reportFromField.hidden = !r, refs.reportToField.hidden = !r, refs.reportValueField.hidden = !s, refs.reportTextField.hidden = "designation" !== e, !s) return;
   const o = {
     strength: {
@@ -2037,11 +2041,13 @@ function updateReportControls() {
 
 function applyReportPreset(e) {
   const t = e.currentTarget.dataset.reportPreset;
+  if (hrAdminReportSpec_(t)) { refs.reportType.value=t; updateReportControls(); generateReport(); return; }
   "age-50-60" === t ? (refs.reportType.value = "age", updateReportControls(), refs.reportReferenceDate.value = isoToday(), refs.reportAgeMin.value = "50", refs.reportAgeMax.value = "60") : "retiring-2-years" === t ? (refs.reportType.value = "retirement", updateReportControls(), refs.reportFromDate.value = isoToday(), refs.reportToDate.value = toIsoLocal(addYears(new Date, 2))) : "present-strength" === t ? (refs.reportType.value = "strength", updateReportControls(), refs.reportValue.value = "Present") : "present-sensitive" === t ? (refs.reportType.value = "sensitivity", updateReportControls(), refs.reportValue.value = "Sensitive") : "present-non-sensitive" === t ? (refs.reportType.value = "sensitivity", updateReportControls(), refs.reportValue.value = "Non-Sensitive") : "filtered" === t ? (state.reportPrintColumns = null, refs.reportType.value = "filtered", updateReportControls()) : "not-present" === t && (refs.reportType.value = "not-present", updateReportControls()), generateReport()
 }
 
 function generateReport(e) {
   e && e.preventDefault();
+  if (hrAdminReportSpec_(refs.reportType.value)) return hrAdminReportGenerate_();
   const t = refs.reportType.value,
     r = parseDate(refs.reportReferenceDate.value) || new Date,
     s = Number(refs.reportAgeMin.value),
@@ -2147,6 +2153,8 @@ function reportPeriod(e, t) {
 }
 
 function reportColumnCatalog(e, t) {
+  const adminSpec = hrAdminReportSpec_(e);
+  if (adminSpec) return [{key:"Sl No.",label:"Sl No.",get:(row,index)=>index+1}, ...adminSpec.headers.map((label,index)=>({key:"admin-"+e+"-"+index,label,get:row=>row.cells[index]}))];
   const r = {
       key: "Sl No.",
       label: "Sl No.",
@@ -2289,7 +2297,7 @@ function resetReportPrintColumns() {
 function renderReport() {
   const e = state.reportRows.length,
     t = 0 === state.reportColumns.length;
-  refs.reportTitle.textContent = state.reportTitle, refs.reportCriteria.textContent = state.reportCriteria, refs.reportCount.textContent = `${e.toLocaleString("en-IN")} employee${1===e?"":"s"}`, refs.reportGeneratedAt.textContent = `Generated ${new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short"}).format(new Date)}`, refs.reportTableHead.innerHTML = state.reportColumns.map(e => `<th class="${reportColumnClass(e.key||e.label)}" data-report-column-key="${escapeAttribute(e.key||e.label)}">${escapeHtml(e.label)}</th>`).join(""), refs.reportTableBody.innerHTML = state.reportRows.map((e, t) => `<tr>${state.reportColumns.map(r=>{const s=r.get(e,t),o=null==s||""===s?"—":s,i=r.key||r.label,n=reportColumnClass(i),c=escapeAttribute(i);return"Post Sensitivity"===i?`<td class="${n}" data-report-column-key="${c}"><span class="badge sensitivity ${sensitivityClass(o)}">${escapeHtml(o)}</span></td>`:"Strength Status"===i?`<td class="${n}" data-report-column-key="${c}"><span class="badge strength ${strengthClass(o)}">${escapeHtml(o)}</span></td>`:`<td class="${n}" data-report-column-key="${c}">${escapeHtml(o)}</td>`}).join("")}</tr>`).join(""), setupReportColumnResizeHandles(), applySavedReportColumnWidths(), refs.reportTableWrap.hidden = 0 === e || t, refs.reportEmptyState.hidden = 0 !== e && !t, refs.reportEmptyTitle.textContent = t ? "No columns selected" : "No employees match this report", refs.reportEmptyHint.textContent = t ? 'Open "Columns to print" above and check at least one column.' : "Change the selected dates or filters and generate the report again.", refs.reportExportButton.disabled = 0 === e || t, refs.reportPrintButton.disabled = 0 === e || t, refs.reportFooterSummary.textContent = t ? "Select at least one column to print" : e ? `${e.toLocaleString("en-IN")} matching employee${1===e?"":"s"} ready to print` : "No matching employees", applyReportAlignment()
+  refs.reportTitle.textContent = state.reportTitle, refs.reportCriteria.textContent = state.reportCriteria, refs.reportCount.textContent = `${e.toLocaleString("en-IN")} ${hrAdminReportSpec_(state.reportType)?"record"+(e===1?"":"s"):"employee"+(e===1?"":"s")}`, refs.reportGeneratedAt.textContent = `Generated ${new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short"}).format(new Date)}`, refs.reportTableHead.innerHTML = state.reportColumns.map(e => `<th class="${reportColumnClass(e.key||e.label)}" data-report-column-key="${escapeAttribute(e.key||e.label)}">${escapeHtml(e.label)}</th>`).join(""), refs.reportTableBody.innerHTML = state.reportRows.map((e, t) => `<tr>${state.reportColumns.map(r=>{const s=r.get(e,t),o=null==s||""===s?"—":s,i=r.key||r.label,n=reportColumnClass(i),c=escapeAttribute(i);return"Post Sensitivity"===i?`<td class="${n}" data-report-column-key="${c}"><span class="badge sensitivity ${sensitivityClass(o)}">${escapeHtml(o)}</span></td>`:"Strength Status"===i?`<td class="${n}" data-report-column-key="${c}"><span class="badge strength ${strengthClass(o)}">${escapeHtml(o)}</span></td>`:`<td class="${n}" data-report-column-key="${c}">${escapeHtml(o)}</td>`}).join("")}</tr>`).join(""), setupReportColumnResizeHandles(), applySavedReportColumnWidths(), refs.reportTableWrap.hidden = 0 === e || t, refs.reportEmptyState.hidden = 0 !== e && !t, refs.reportEmptyTitle.textContent = t ? "No columns selected" : hrAdminReportSpec_(state.reportType) ? "No matching records in available sources" : "No employees match this report", refs.reportEmptyHint.textContent = t ? 'Open "Columns to print" above and check at least one column.' : "Change the selected dates or filters and generate the report again.", refs.reportExportButton.disabled = 0 === e || t, refs.reportPrintButton.disabled = 0 === e || t, refs.reportFooterSummary.textContent = t ? "Select at least one column to print" : e ? `${e.toLocaleString("en-IN")} matching ${hrAdminReportSpec_(state.reportType)?"record"+(e===1?"":"s"):"employee"+(e===1?"":"s")} ready to print` : "No matching records", applyReportAlignment()
 }
 
 function reportColumnClass(e) {
@@ -2297,8 +2305,8 @@ function reportColumnClass(e) {
 }
 
 function exportReportCsv() {
-  if (!state.reportRows.length) return;
-  const e = [state.reportColumns.map(e => e.label)].concat(state.reportRows.map((e, t) => state.reportColumns.map(r => r.get(e, t)))).map(e => e.map(csvEscape).join(",")).join("\r\n"),
+  if (!state.token || refs.dashboardView.hidden || !state.reportRows.length || !state.reportColumns.length) return;
+  const e = [state.reportColumns.map(e => e.label)].concat(state.reportRows.map((e, t) => state.reportColumns.map(r => r.get(e, t)))).map(e => e.map(hrAdminCsvSafe_).join(",")).join("\r\n"),
     t = state.reportType.replace(/[^a-z0-9]+/gi, "_");
   downloadBlob(new Blob(["\ufeff" + e], {
     type: "text/csv;charset=utf-8"
@@ -2306,7 +2314,7 @@ function exportReportCsv() {
 }
 
 function printReport() {
-  state.reportRows.length && (applyPrintOrientation(), refs.reportGeneratedAt.textContent = `Printed ${new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short"}).format(new Date)}`, document.body.classList.add("printing-report"), window.print())
+  state.token && !refs.dashboardView.hidden && state.reportColumns.length && state.reportRows.length && (applyPrintOrientation(), refs.reportGeneratedAt.textContent = `Printed ${new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short"}).format(new Date)}`, document.body.classList.add("printing-report"), window.print())
 }
 
 function ageOnDate(e, t) {
@@ -4432,3 +4440,84 @@ function hrAlertInit_(){
   window.addEventListener("focus",hrAlertRender_);
 }
 document.addEventListener("DOMContentLoaded",hrAlertInit_);
+
+
+/* Reusable establishment and work reports, rendered by the existing print engine. */
+function hrAdminReportSpec_(type){
+  const workHeaders=["Employee","Employee code","Designation","Work subject","Progress","Priority","Recorded due date"];
+  const attentionHeaders=["Category","Subject / employee","Details","Recorded date","Days remaining"];
+  const specs={
+    "admin-strength":{title:"Group & designation-wise working strength",headers:["Group","Designation","Present (local)","Present (other office)","Exited","Status unclear"]},
+    "admin-vacancy":{title:"Sanctioned strength planning statement",headers:["Group","Designation","Present (local)","Present (other office)","Exited","Status unclear","Sanctioned (temporary input)","Difference (input − local)"]},
+    "admin-retirement":{title:"Retirement review — next 12 months",headers:["Employee","Code","Designation","Strength status","Recorded retirement","Time remaining"]},
+    "admin-sensitive":{title:"Post classification & office tenure",headers:["Employee","Code","Designation","Strength status","Post classification","Office joining","Office tenure (not post tenure)"]},
+    "admin-work":{title:"Open pending-work statement",headers:workHeaders},
+    "admin-overdue":{title:"Past-due pending-work statement",headers:workHeaders},
+    "admin-completed":{title:"Recorded completed-work history",headers:workHeaders},
+    "admin-attention":{title:"Administrative attention statement",headers:attentionHeaders},
+    "admin-record-check":{title:"Employee record verification statement",headers:attentionHeaders}
+  };
+  return Object.prototype.hasOwnProperty.call(specs,type)?specs[type]:null;
+}
+function hrAdminCsvSafe_(value){
+  const s=String(value??"");
+  return csvEscape(/^[\s]*[=+@\-\t\r]/.test(s)&&!/^-\d+(?:\.\d+)?$/.test(s)?"'"+s:s);
+}
+function hrAdminReportReset_(){
+  if(refs.reportDialog?.open)refs.reportDialog.close();
+  state.reportRows=[];state.reportColumns=[];state.reportTitle="";state.reportCriteria="";
+  if(refs.reportTableHead)refs.reportTableHead.textContent="";
+  if(refs.reportTableBody)refs.reportTableBody.textContent="";
+  if(refs.reportTitle)refs.reportTitle.textContent="";
+  if(refs.reportCriteria)refs.reportCriteria.textContent="";
+  if(refs.reportCount)refs.reportCount.textContent="";
+  const field=document.getElementById("hrAdminReportSearch");if(field)field.value="";
+}
+function hrAdminReportGenerate_(){
+  const type=refs.reportType.value,spec=hrAdminReportSpec_(type);
+  if(!spec||!state.token||refs.dashboardView.hidden)return;
+  const loaded=Boolean(state.attentionEmployeeLoadedAt),employees=loaded?state.employees:[],today=hrProfileDate_(isoToday());
+  let rows=[],basis=loaded?"Employee directory loaded "+new Date(state.attentionEmployeeLoadedAt).toLocaleString("en-IN")+".":"Employee directory unavailable; refresh before using this statement.";
+  if(type==="admin-strength"||type==="admin-vacancy"){
+    rows=hrRegisterBuild_("strength",employees,today).rows.map(row=>({cells:row.cells.slice(0,type==="admin-strength"?6:8)}));
+    basis+=" Based on recorded strength status. Present (local) excludes Present Oth Off.";
+    if(type==="admin-vacancy")basis+=" Sanctioned values are unsaved session inputs from Service Registers. Unentered values are not assessed; differences are not certified vacancies.";
+  }else if(type==="admin-retirement"||type==="admin-sensitive"){
+    rows=hrRegisterBuild_(type==="admin-retirement"?"retirement":"sensitive",employees,today,[],365).rows;
+    basis+=type==="admin-retirement"?" Present and Present Oth Off; passed or invalid dates retained for verification.":" Office tenure is not sensitive-post tenure; no rotation deadline inferred.";
+  }else if(["admin-work","admin-overdue","admin-completed"].includes(type)){
+    const pending=pendingWorkColumnKey(),history=completedWorkHistoryColumnKey();
+    if(type==="admin-completed"&&!history)basis+=" Completed history column not configured.";
+    if(type!=="admin-completed"&&!pending)basis+=" Pending Work column not configured.";
+    rows=hrWorkBuild_(employees,pending,history,today).filter(row=>type==="admin-completed"?row.status==="C":row.status!=="C"&&(type!=="admin-overdue"||row.days!==null&&row.days<0)).map(row=>{
+      const labels=hrWorkLabels_(row);
+      return {cells:[row.name,row.code,row.designation,row.subject,labels.status,labels.priority,row.due?formatDate(row.due):"Not set"]};
+    });
+    basis+=" Existing work entries only; legacy entries may lack dates and priorities.";
+  }else{
+    const sources=hrAlertSources_,pending=pendingWorkColumnKey();
+    const validSession=hrAlertSession_===state.token;
+    const notes=validSession&&sources.reminder?sources.reminder.items:[],diary=validSession&&sources.diary?sources.diary.items:[];
+    const categories={retirement:"Retirement",pending:"Pending work",reminder:"Reminder",followup:"Diary follow-up",verify:"Record check"};
+    const items=hrAttentionBuild_(employees,type==="admin-record-check"?[]:notes,type==="admin-record-check"?[]:diary,pending,today);
+    rows=items.filter(row=>type!=="admin-record-check"||row.category==="verify").map(row=>({cells:[categories[row.category]||row.category,row.title,row.detail,row.due?formatDate(row.due):"Not set",row.days===null?"Not applicable":String(row.days)]}));
+    if(type==="admin-attention")basis+=" Reminders: "+(validSession&&sources.reminder?"loaded "+new Date(sources.reminder.at).toLocaleString("en-IN"):"unavailable")+"; Diary: "+(validSession&&sources.diary?"loaded "+new Date(sources.diary.at).toLocaleString("en-IN"):"unavailable")+". Missing sources are excluded; refresh Attention Centre for current reminders and diary.";
+    basis+=" Recorded dates and verification flags only; no statutory determination.";
+  }
+  const search=(document.getElementById("hrAdminReportSearch")?.value||"").trim().toLowerCase();
+  if(search){rows=rows.filter(row=>row.cells.join(" ").toLowerCase().includes(search));basis+=" Search: "+search+".";}
+  state.reportRows=rows;
+  state.reportColumns=reportColumns(type,today);
+  state.reportTitle=spec.title;
+  state.reportCriteria="Reference date: "+formatDate(isoToday())+". "+basis;
+  state.reportType=type;
+  renderReport();
+  updateReportHeaderFooterDisplay();
+}
+function hrAdminReportInit_(){
+  const search=document.getElementById("hrAdminReportSearch");
+  if(search)search.addEventListener("input",debounce(()=>{if(refs.reportDialog.open&&hrAdminReportSpec_(refs.reportType.value))generateReport();},160));
+  const form=document.getElementById("reportForm");
+  if(form)form.addEventListener("reset",()=>{if(search)search.value="";});
+}
+document.addEventListener("DOMContentLoaded",hrAdminReportInit_);
