@@ -4275,7 +4275,15 @@ let hrWorkEditing_=null;
 function hrWorkParse_(raw,completed=false){
   let line=String(raw||"").trim();
   let completedOn="";
-  if(completed){const prefix=line.match(/^Completed on (\S+)\s+[—–-]\s+(.+)$/i);if(prefix&&hrProfileDate_(prefix[1])){completedOn=toIsoDate(prefix[1]);line=prefix[2];}}
+  if(completed){
+    const prefix=line.match(/^Completed on (.+?)\s+[—–-]\s+(.+)$/i);
+    if(prefix){
+      let iso=toIsoDate(prefix[1]);
+      const english=prefix[1].match(/^(\d{1,2})\s+([A-Za-z]{3,4})\s+(\d{4})$/);
+      if(english&&!iso){const month=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"].indexOf(english[2].toLowerCase().slice(0,3))+1;if(month)iso=english[3]+"-"+String(month).padStart(2,"0")+"-"+english[1].padStart(2,"0");}
+      if(hrProfileDate_(iso)){completedOn=iso;line=prefix[2];}
+    }
+  }
   const match=line.match(/^(.*?)\s+\[HRW1;P=(H|N|L|U);S=(P|I|W|U);D=(\d{4}-\d{2}-\d{2}|-)\]$/);
   if(!match||!match[1].trim()||(match[4]!=="-"&&!hrProfileDate_(match[4])))return {subject:line,priority:"U",status:completed?"C":"U",due:"",...(completed?{completedOn}:{})};
   return {subject:match[1],priority:match[2],status:completed?"C":match[3],due:match[4]==="-"?"":match[4],...(completed?{completedOn}:{})};
