@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261205-work-2" as="script">
+  <link rel="preload" href="app.js?v=20261205-alerts-2" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -239,6 +239,26 @@
 }
 }
 </style>
+<style id="hr-alert-v2">
+@media screen {
+#dashboardView #hrAlertStrip[hidden]{display:none!important}
+#dashboardView #hrAlertStrip{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:5px 12px 7px;border-top:1px solid #b7d0d65e;background:#f0f7f8;color:#204b5b;min-width:0}
+#dashboardView #hrAlertStrip .hr-alert-heading{font-size:11px;font-weight:750;margin-right:2px}
+#dashboardView #hrAlertStrip button{display:inline-flex;align-items:center;gap:5px;min-height:29px;padding:3px 8px;background:#fff;color:#245464;border:1px solid #c4dce1;border-radius:7px;font-size:11px;font-weight:650;box-shadow:none;cursor:pointer}
+#dashboardView #hrAlertStrip button b{font-size:12px;font-weight:800;min-width:14px;text-align:center}
+#dashboardView #hrAlertStrip button.has-alert[data-alert-filter="overdue"]{background:#fff1ef;border-color:#e2b2ad;color:#97392f}
+#dashboardView #hrAlertStrip button.has-alert:is([data-alert-filter="today"],[data-alert-filter="high"]){background:#fff7e6;border-color:#dfc48c;color:#80530a}
+#dashboardView #hrAlertStrip button.has-alert[data-alert-filter="next7"]{background:#e8f6f3;border-color:#a8d7cd;color:#176b62}
+#dashboardView #hrAlertStrip button:focus-visible{outline:2px solid #0d9488;outline-offset:2px}
+#dashboardView #hrAlertStrip [data-alert-coverage]{font-size:10px;color:#496775;line-height:1.35;flex:1 1 160px;text-align:right}
+@media(max-width:700px){
+#dashboardView #hrAlertStrip{padding:5px 8px;gap:4px}
+#dashboardView #hrAlertStrip .hr-alert-heading{display:none}
+#dashboardView #hrAlertStrip button{flex:1 1 auto;justify-content:center;min-height:35px;padding:3px 5px;font-size:10px}
+#dashboardView #hrAlertStrip [data-alert-coverage]{flex:1 0 100%;text-align:left}
+}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -289,7 +309,7 @@
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.7.0</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.7.1</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -351,7 +371,7 @@
           </div>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.7.0</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.7.1</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -364,6 +384,14 @@
         </div>
       </div>
       <section id="statCardGrid" class="stat-grid sensitivity-stat-grid topbar-stats" aria-label="Employee statistics"></section>
+      <section id="hrAlertStrip" class="hr-alert-strip" aria-label="Administrative alerts from loaded records" hidden>
+        <span class="hr-alert-heading">Attention</span>
+        <button type="button" data-alert-filter="overdue" title="Open past-due work, reminders and marked follow-ups"><span>Past due</span><b data-alert-count>—</b></button>
+        <button type="button" data-alert-filter="today" title="Open items dated today"><span>Today</span><b data-alert-count>—</b></button>
+        <button type="button" data-alert-filter="next7" title="Open items due within seven days, including today"><span>Next 7 days</span><b data-alert-count>—</b></button>
+        <button type="button" data-alert-filter="high" title="Open recorded high-priority work"><span>High priority</span><b data-alert-count>—</b></button>
+        <small data-alert-coverage role="status" aria-live="polite"></small>
+      </section>
 
       <dialog id="statCardDialog" class="modal small-modal">
         <form method="dialog">
@@ -576,11 +604,11 @@
         <p class="hr-attention-status" data-attention-status role="status" aria-live="polite"></p>
         <div class="hr-attention-cards" data-attention-cards aria-label="Filter attention items"></div>
         <div class="hr-attention-tools">
-          <label><span>Category</span><select data-attention-select><option value="all">All items</option><option value="overdue">Past due / review</option><option value="next30">Due within 30 days</option><option value="retirement">Retirements within one year</option><option value="pending">Pending work</option><option value="reminder">Active reminders</option><option value="followup">Marked follow-ups</option><option value="verify">Record checks</option></select></label>
+          <label><span>Category</span><select data-attention-select><option value="all">All items</option><option value="overdue">Past due / review</option><option value="today">Due today</option><option value="next7">Due within 7 days</option><option value="next30">Due within 30 days</option><option value="high">High-priority work</option><option value="retirement">Retirements within one year</option><option value="pending">Pending work</option><option value="reminder">Active reminders</option><option value="followup">Marked follow-ups</option><option value="verify">Record checks</option></select></label>
           <label><span>Search</span><input type="search" data-attention-search placeholder="Employee or subject"></label>
           <button type="button" class="soft-btn" data-attention-refresh>Refresh reminders &amp; diary</button>
         </div>
-        <p class="hr-attention-note">Follow-ups remain listed until their diary mark is removed. Past dates require review, not an assumption of non-compliance. This panel does not determine statutory eligibility or deadlines.</p>
+        <p class="hr-attention-note">Pending work uses explicitly recorded priorities and due dates; legacy work without dates is retained. Follow-ups remain listed until their diary mark is removed. Date windows include today and overlap. Past dates require review; this panel does not determine statutory eligibility or deadlines.</p>
         <p data-attention-count class="hr-attention-count" aria-live="polite"></p>
         <div data-attention-results class="hr-attention-results"></div>
       </div>
@@ -1020,7 +1048,7 @@
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="app.js?v=20261205-work-2"></script>
+  <script src="app.js?v=20261205-alerts-2"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
