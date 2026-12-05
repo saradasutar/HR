@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261205-compact-3" as="script">
+  <link rel="preload" href="app.js?v=20261205-compact-4" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -352,6 +352,13 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
 #dashboardView .topbar-actions .user-chip{margin-left:auto!important}
 #dashboardView .topbar-actions .user-text{display:none!important}
 #dashboardView .topbar-actions button{min-height:36px!important}
+#dashboardView #logoutButton,#dashboardView #refreshButton,#dashboardView .hr-header-menu[open] .hr-header-menu-body button:not([hidden]){display:inline-flex!important;align-items:center!important}
+#dashboardView .topbar-work-actions{width:auto!important;order:0!important;padding:0!important;border:0!important}
+#dashboardView .topbar-work-actions:has(>button[hidden]):not(:has(>button:not([hidden]))){display:none!important}
+#dashboardView .topbar-brand .topbar-heading>span{display:block!important}
+#dashboardView .hr-header-menu-body{position:fixed!important;left:auto!important;right:10px!important;top:auto!important}
+#dashboardView .topbar-actions .user-chip{flex:0 0 auto!important}
+#dashboardView .hr-header-menu{z-index:35!important}
 #dashboardView .topbar-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:4px!important;padding:4px 8px!important}
 #dashboardView .topbar-stats .stat-card{min-height:56px!important;padding:5px!important;gap:4px!important}
 #dashboardView .topbar-stats .stat-card .stat-icon{display:none!important}
@@ -1207,7 +1214,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="app.js?v=20261205-compact-3"></script>
+  <script src="app.js?v=20261205-compact-4"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
