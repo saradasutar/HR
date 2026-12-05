@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.6.99",
+    FRONTEND_VERSION: "1.7.0",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -468,6 +468,7 @@ function showDashboard() {
 }
 
 function showLogin() {
+  hrWorkReset_();
   hrRegisterReset_();
   hrAttentionReset_();
   if (refs.employeeDetailsDialog && refs.employeeDetailsDialog.open) refs.employeeDetailsDialog.close();
@@ -4225,3 +4226,125 @@ function hrRegisterInit_(){
   });
 }
 document.addEventListener("DOMContentLoaded",hrRegisterInit_);
+
+/* Pending-work workspace. Legacy work lines remain valid; optional metadata is stored
+   on the same line and saved only by the existing authorized employee editor. */
+let hrWorkRows_=[];
+let hrWorkEditing_=null;
+function hrWorkParse_(raw,completed=false){
+  const line=String(raw||"").trim();
+  const match=line.match(/^(.*?)\s+\[HRW1;P=(H|N|L|U);S=(P|I|W|U);D=(\d{4}-\d{2}-\d{2}|-)\]$/);
+  if(!match||!match[1].trim()||(match[4]!=="-"&&!hrProfileDate_(match[4])))return {subject:line,priority:"U",status:completed?"C":"U",due:""};
+  return {subject:match[1],priority:match[2],status:completed?"C":match[3],due:match[4]==="-"?"":match[4]};
+}
+function hrWorkEncode_(subject,priority,status,due){
+  if(!subject.trim()||/[\r\n]/.test(subject)||!["H","N","L","U"].includes(priority)||!["P","I","W","U"].includes(status)||due&&!hrProfileDate_(due))throw Error("Enter a one-line subject, valid status, priority and date.");
+  if(priority==="U"&&status==="U"&&!due)return subject.trim();
+  return subject.trim()+" [HRW1;P="+priority+";S="+status+";D="+(due||"-")+"]";
+}
+function hrWorkLabels_(record){
+  return {priority:({H:"High",N:"Normal",L:"Low",U:"Not set"})[record.priority],status:({P:"Pending",I:"In progress",W:"Awaiting action",U:"Unclassified",C:"Completed"})[record.status]};
+}
+function hrWorkReset_(){
+  hrWorkRows_=[];hrWorkEditing_=null;
+  const d=document.getElementById("hrWorkDialog");
+  if(d){if(d.open)d.close();d.querySelector("[data-work-results]").textContent="";d.querySelector("[data-work-summary]").textContent="";d.querySelector("[data-work-status]").textContent="";d.querySelector("[data-work-search]").value="";const form=d.querySelector("[data-work-form]");form.reset();form.hidden=true;form.querySelector("[data-work-employee]").textContent="";}
+}
+function hrWorkBuild_(employees,pendingKey,historyKey,today){
+  const rows=[];
+  for(const e of employees){
+    for(const [key,completed] of [[pendingKey,false],[historyKey,true]]){
+      if(!key)continue;
+      const source=String(e[key]||"");
+      source.split(/\r?\n/).forEach((raw,index)=>{
+        if(!raw.trim())return;
+        const item=hrWorkParse_(raw,completed);
+        rows.push({...item,raw,index,source,key,code:String(e["Employee Code"]||""),name:String(e["Employee Name"]||"Not recorded"),designation:String(e.Designation||""),strength:strengthStatus(e),days:hrAttentionDays_(item.due,today)});
+      });
+    }
+  }
+  return rows.sort((a,b)=>Number(a.status==="C")-Number(b.status==="C")||((a.days??Infinity)-(b.days??Infinity))||Number(b.priority==="H")-Number(a.priority==="H")||a.name.localeCompare(b.name));
+}
+function hrWorkRender_(){
+  const d=document.getElementById("hrWorkDialog");if(!d||!d.open||!state.token||refs.dashboardView.hidden)return;
+  const key=pendingWorkColumnKey(),history=completedWorkHistoryColumnKey(),loaded=Boolean(state.attentionEmployeeLoadedAt),admin=state.role==="admin";
+  const all=loaded?hrWorkBuild_(state.employees,key,history,hrProfileDate_(isoToday())):[];
+  const active=all.filter(row=>row.status!=="C"),past=active.filter(row=>row.days!==null&&row.days<0),high=active.filter(row=>row.priority==="H");
+  d.querySelector("[data-work-summary]").innerHTML=[["Open",active.length],["In progress",active.filter(row=>row.status==="I").length],["High priority",high.length],["Past due",past.length],["Completed",all.length-active.length]].map(([label,count])=>'<div><small>'+label+'</small><strong>'+count+'</strong></div>').join("");
+  d.querySelector("[data-work-status]").textContent=(!loaded?"Directory not loaded; close and use Refresh.":!key?"Pending Work column is not configured; use Manage columns.":"Using latest loaded employee records.")+" • "+(history?"Completed history configured.":"Completed history not yet configured.")+" • Existing fields retain their 500-character limits.";
+  d.querySelector("[data-work-add]").hidden=!admin||!loaded||!key;
+  const search=d.querySelector("[data-work-search]").value.trim().toLowerCase(),filter=d.querySelector("[data-work-filter]").value,priority=d.querySelector("[data-work-priority-filter]").value;
+  hrWorkRows_=all.filter(row=>(filter==="all"||filter==="open"&&row.status!=="C"||filter==="overdue"&&row.status!=="C"&&row.days!==null&&row.days<0||row.status===filter)&&(!priority||row.priority===priority)&&(!search||[row.name,row.code,row.designation,row.subject,row.due].join(" ").toLowerCase().includes(search)));
+  const target=d.querySelector("[data-work-results]");
+  target.innerHTML=hrWorkRows_.length?hrWorkRows_.map((row,i)=>{
+    const labels=hrWorkLabels_(row),due=row.due?formatDate(row.due):"No due date",past=row.status!=="C"&&row.days!==null&&row.days<0;
+    return '<article class="hr-work-row"><div><small>'+escapeHtml(row.name+" · "+row.designation+" · "+row.strength)+'</small><strong>'+escapeHtml(row.subject)+'</strong><p>'+escapeHtml(labels.status+" · "+labels.priority+" priority")+'</p></div><div class="'+(past?"hr-work-past":"")+'">'+escapeHtml(due)+(past?" · Past due":"")+'</div><div class="hr-work-actions"><button type="button" data-work-profile="'+i+'"'+(!row.code?" disabled":"")+'>Profile</button>'+(admin&&row.code&&row.status!=="C"?'<button type="button" data-work-edit="'+i+'">Edit item</button><button type="button" data-work-archive="'+i+'">Complete</button>':"")+'</div></article>';
+  }).join(""):'<p class="hr-work-empty">No matching work items in available records.</p>';
+}
+function hrWorkEdit_(row){
+  const d=document.getElementById("hrWorkDialog"),form=d.querySelector("[data-work-form]"),employee=form.querySelector("[data-work-employee]");
+  if(state.role!=="admin"||!state.token||!pendingWorkColumnKey())return;
+  hrWorkEditing_=row||null;form.reset();employee.textContent="";
+  for(const e of state.employees){
+    const code=String(e["Employee Code"]||"");if(!code)continue;
+    const option=document.createElement("option");option.value=code;option.textContent=String(e["Employee Name"]||code)+" · "+code;employee.append(option);
+  }
+  employee.disabled=Boolean(row);
+  if(row){employee.value=row.code;form.elements.subject.value=row.subject;form.elements.priority.value=row.priority;form.elements.progress.value=row.status;form.elements.due.value=row.due;}
+  form.querySelector("[data-work-error]").textContent="";form.hidden=false;form.elements.subject.focus();
+}
+function hrWorkOpenEditor_(employee){
+  if(!state.token||state.role!=="admin"||refs.dashboardView.hidden||refs.employeeDialog.open)return false;
+  if(state.inlineEditCode){showToast("Finish or cancel the current inline edit before changing pending work.",true);return false;}
+  if(!employee||!state.customColumns.some(col=>col.key===pendingWorkColumnKey())){showToast("Pending Work must be an existing editable custom column.",true);return false;}
+  document.getElementById("hrWorkDialog").close();openEmployeeDialog(employee);return true;
+}
+function hrWorkDraft_(event){
+  event.preventDefault();
+  const d=document.getElementById("hrWorkDialog"),form=d.querySelector("[data-work-form]"),error=form.querySelector("[data-work-error]");
+  if(state.role!=="admin"||!state.token||!d.open)return;
+  try{
+    const code=form.elements.employee.value,key=pendingWorkColumnKey();
+    const employee=state.employees.find(e=>String(e["Employee Code"]||"")===code&&code);
+    if(!employee||!key)throw Error("Select an employee with a valid code and Pending Work column.");
+    const source=String(employee[key]||""),line=hrWorkEncode_(form.elements.subject.value,form.elements.priority.value,form.elements.progress.value,form.elements.due.value);
+    if(hrWorkEditing_&&(hrWorkEditing_.source!==source||hrWorkEditing_.key!==key||hrWorkEditing_.code!==code))throw Error("The source changed. Reopen the work item before editing.");
+    const lines=source?source.split(/\r?\n/):[];
+    if(hrWorkEditing_)lines[hrWorkEditing_.index]=line;else lines.push(line);
+    const draft=lines.join("\n");if(draft.length>500)throw Error("Pending Work exceeds the existing 500-character field limit. Shorten the item or archive completed work first.");
+    if(!hrWorkOpenEditor_(employee))return;
+    const field=customEmployeeField(key);if(!field){showToast("Pending Work editor unavailable. No change saved.",true);return;}
+    field.value=draft;renderPendingWorkArchiveTools(true);field.focus();showToast("Work item prepared. Choose Save employee to commit it.");
+  }catch(e){error.textContent=String(e.message||e);}
+}
+function hrWorkArchive_(row){
+  if(state.role!=="admin"||!state.token||!row||row.status==="C")return;
+  const employee=state.employees.find(e=>String(e["Employee Code"]||"")===row.code&&row.code),key=pendingWorkColumnKey();
+  if(!employee||row.key!==key||String(employee[key]||"")!==row.source){showToast("Record changed; reopen the workspace.",true);return;}
+  const index=row.source.split(/\r?\n/).slice(0,row.index).filter(line=>line.trim()).length;
+  if(!hrWorkOpenEditor_(employee))return;
+  openPendingWorkArchive();
+  const checkbox=refs.pendingWorkItemList.querySelector('[data-pending-work-index="'+index+'"]');
+  if(checkbox){checkbox.checked=true;updateMoveCompletedWorkButton();showToast("Item selected. Move it to completed, then Save employee.");}
+}
+function hrWorkInit_(){
+  const d=document.getElementById("hrWorkDialog"),launch=document.getElementById("hrWorkButton");if(!d||!launch)return;
+  const form=d.querySelector("[data-work-form]");
+  launch.addEventListener("click",()=>{if(!state.token||refs.dashboardView.hidden)return;if(isMobileSidebarWidth())closeMobileSidebar();form.hidden=true;form.reset();hrWorkEditing_=null;d.querySelector("[data-work-search]").value="";d.querySelector("[data-work-filter]").value="open";d.querySelector("[data-work-priority-filter]").value="";if(!d.open)d.showModal();hrWorkRender_();});
+  d.addEventListener("close",()=>{hrWorkRows_=[];hrWorkEditing_=null;form.reset();form.hidden=true;form.querySelector("[data-work-employee]").textContent="";form.querySelector("[data-work-error]").textContent="";d.querySelector("[data-work-results]").textContent="";d.querySelector("[data-work-summary]").textContent="";d.querySelector("[data-work-status]").textContent="";});
+  d.querySelector("[data-work-search]").addEventListener("input",hrWorkRender_);
+  d.querySelector("[data-work-filter]").addEventListener("change",hrWorkRender_);
+  d.querySelector("[data-work-priority-filter]").addEventListener("change",hrWorkRender_);
+  form.addEventListener("submit",hrWorkDraft_);
+  d.addEventListener("click",event=>{
+    if(!state.token||refs.dashboardView.hidden)return;
+    if(event.target.closest("[data-work-add]")){hrWorkEdit_(null);return;}
+    if(event.target.closest("[data-work-cancel]")){form.hidden=true;hrWorkEditing_=null;return;}
+    const b=event.target.closest("[data-work-profile],[data-work-edit],[data-work-archive]");if(!b)return;
+    const row=hrWorkRows_[Number(b.dataset.workProfile??b.dataset.workEdit??b.dataset.workArchive)];if(!row)return;
+    if(b.hasAttribute("data-work-edit"))hrWorkEdit_(row);
+    else if(b.hasAttribute("data-work-archive"))hrWorkArchive_(row);
+    else {const employee=state.employees.find(e=>String(e["Employee Code"]||"")===row.code&&row.code);if(employee){d.close();openEmployeeDetails(employee);}}
+  });
+}
+document.addEventListener("DOMContentLoaded",hrWorkInit_);
