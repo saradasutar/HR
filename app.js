@@ -4316,6 +4316,7 @@ function hrWorkRender_(){
   d.querySelector("[data-work-summary]").innerHTML=[["Open",active.length],["In progress",active.filter(row=>row.status==="I").length],["High priority",high.length],["Past due",past.length],["Completed",all.length-active.length]].map(([label,count])=>'<div><small>'+label+'</small><strong>'+count+'</strong></div>').join("");
   d.querySelector("[data-work-status]").textContent=(!loaded?"Directory not loaded; close and use Refresh.":!key?"Pending Work column is not configured; use Manage columns.":"Using latest loaded employee records.")+" • "+(history?"Completed history configured.":"Completed history not yet configured.")+" • "+(hrHistoryEnabled_()?(hrPermanentHistoryLoaded_?"Permanent register loaded.":"Permanent register not loaded; use Refresh history."):"Legacy history: 500 characters per employee; permanent register requires backend update.");
   d.querySelector("[data-work-add]").hidden=!admin||!loaded||!key;
+  d.querySelector("[data-work-refresh]").hidden=!hrHistoryEnabled_();
   const search=d.querySelector("[data-work-search]").value.trim().toLowerCase(),filter=d.querySelector("[data-work-filter]").value,priority=d.querySelector("[data-work-priority-filter]").value;
   const from=d.querySelector("[data-work-from]").value,to=d.querySelector("[data-work-to]").value;
   const dateRange=Boolean(from||to);
