@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.7.3",
+    FRONTEND_VERSION: "1.7.4",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -502,25 +502,33 @@ function clearSession() {
   state.token = "", state.role = "", state.displayName = "", state.username = "", state.sessionTimeoutMinutes = 5, state.directEditEnabled = !1, state.headerEditEnabled = !1, state.inlineEditCode = "", state.headerLabelsDirty = !1
 }
 async function loadEmployees(e, t = !0) {
+  const token = state.token, sequence = ++hrDirectoryLoadSequence_;
+  if (!token) return;
   showLoading(e ? "Refreshing employee records…" : "Loading employee records…");
   try {
-    applyEmployeePayload(await apiRequest("getEmployees", {
-      force: Boolean(e)
-    }), {
+    const payload = await apiRequest("getEmployees", { force: Boolean(e) });
+    if (token !== state.token || sequence !== hrDirectoryLoadSequence_) return;
+    applyEmployeePayload(payload, {
       refreshed: Boolean(e),
       announce: Boolean(e)
     })
   } catch (e) {
-    if (["SESSION_CHANGED","SESSION_EXPIRED"].includes(e.code) || !state.token) return;
-    if (t) return refs.lastUpdated.textContent = "Retrying data…", await new Promise(e => setTimeout(e, 180)), loadEmployees(!0, !1);
+    if (["SESSION_CHANGED","SESSION_EXPIRED"].includes(e.code) || token !== state.token || sequence !== hrDirectoryLoadSequence_) return;
+    if (t) {
+      refs.lastUpdated.textContent = "Retrying data…";
+      await new Promise(resolve => setTimeout(resolve, 180));
+      if (token === state.token && sequence === hrDirectoryLoadSequence_) return loadEmployees(!0, !1);
+      return;
+    }
     throw refs.lastUpdated.textContent = "Data load failed", showEmployeeLoadStatus("Employee data could not be loaded", `${friendlyError(e)}${e.code?` (Error: ${e.code})`:""}`, !0), showToast(friendlyError(e), !0), e
   } finally {
-    hideLoading()
+    if (token === state.token && sequence === hrDirectoryLoadSequence_) hideLoading();
   }
 }
 
 function applyEmployeePayload(e, t = {}) {
-  if (!Array.isArray(e && e.employees)) throw Object.assign(new Error("The backend response did not contain an employee list."), {
+  if (!state.token || refs.dashboardView.hidden) return;
+  if (!Array.isArray(e && e.employees) || e.employees.some(row => !row || typeof row !== "object" || Array.isArray(row))) throw Object.assign(new Error("The backend response did not contain an employee list."), {
     code: "INVALID_RESPONSE"
   });
   state.attentionEmployeeLoadedAt = Date.now(), state.employees = e.employees, state.columns = Array.isArray(e.columns) && e.columns.length ? e.columns.map(String) : CORE_COLUMNS.slice(), state.customColumns = Array.isArray(e.customColumns) ? e.customColumns.filter(e => e && e.key).map(e => ({
@@ -529,7 +537,8 @@ function applyEmployeePayload(e, t = {}) {
   })) : [], state.backendVersion = String(e.version || state.backendVersion || "").trim(), applySessionTimeoutResponse(e), cacheBackendVersion(state.backendVersion), renderVersionLabels(), state.columnLabels = Object.assign({}, DEFAULT_COLUMN_LABELS, e.columnLabels || {}), state.headerLabelsDirty = !1, state.page = 1, rebuildEmployeeSearchIndex(), syncDashboardColumnPreference(), populateFilters(), restoreDashboardFilterPreference(), populateFieldFilterColumns(), applyFilters(), refs.lastUpdated.textContent = "Updated " + new Intl.DateTimeFormat("en-IN", {
     hour: "2-digit",
     minute: "2-digit"
-  }).format(new Date), state.employees.length ? hideEmployeeLoadStatus() : showEmployeeLoadStatus("No employee records returned", "The backend connected successfully but returned 0 rows. Check that the Employees sheet still contains data below its heading row, then choose Retry loading data.", !1), versionAtLeast(state.backendVersion, CONFIG.REQUIRED_BACKEND_VERSION) || state.backendMismatchNotified || (state.backendMismatchNotified = !0, showToast(`Backend update incomplete${state.backendVersion?` (currently v${state.backendVersion})`:""}. Deploy Code.gs v${CONFIG.REQUIRED_BACKEND_VERSION} as a new version.`, !0)), t.announce && t.refreshed && state.employees.length && showToast("Employee data refreshed."), scheduleStickyNotesLoad(), scheduleFilterViewsLoad(), scheduleLeftPanelCountsLoad()
+  }).format(new Date), state.employees.length ? hideEmployeeLoadStatus() : showEmployeeLoadStatus("No employee records returned", "The backend connected successfully but returned 0 rows. Check that the Employees sheet still contains data below its heading row, then choose Retry loading data.", !1), versionAtLeast(state.backendVersion, CONFIG.REQUIRED_BACKEND_VERSION) || state.backendMismatchNotified || (state.backendMismatchNotified = !0, showToast(`Backend update incomplete${state.backendVersion?` (currently v${state.backendVersion})`:""}. Deploy Code.gs v${CONFIG.REQUIRED_BACKEND_VERSION} as a new version.`, !0)), t.announce && t.refreshed && state.employees.length && showToast("Employee data refreshed."), scheduleStickyNotesLoad(), scheduleFilterViewsLoad(), scheduleLeftPanelCountsLoad();
+  try { hrAlertAccept_({group:"employee",token:state.token,sequence:++hrAlertSequence_},e); } catch (_) { /* Alerts cannot prevent directory rendering. */ }
 }
 
 function rebuildEmployeeSearchIndex() {
@@ -1850,8 +1859,8 @@ function inlineMaxLength(e) {
 
 function statCardCatalog() {
   const e = state.employees,
-    t = new Date,
-    r = new Date(t.getFullYear() + 2, t.getMonth(), t.getDate()),
+    t = hrProfileDate_(isoToday()),
+    r = addYears(t, 2),
     s = {
       Present: "✓",
       "Present Oth Off": "P",
@@ -1895,10 +1904,10 @@ function statCardCatalog() {
       icon: "⌛",
       short: "Retiring",
       label: "Retiring in 24 months",
-      note: "Based on DoR",
+      note: "Present staff · recorded DoR",
       count: e.filter(e => {
-        const s = parseDate(e.DoR);
-        return s && s >= t && s <= r
+        const s = hrProfileDate_(e.DoR);
+        return isPresentStrengthStatus(strengthStatus(e)) && s && s >= t && s <= r
       }).length
     }];
   STRENGTH_STATUSES.forEach(t => {
@@ -2015,6 +2024,7 @@ function updateReportControls() {
     s = ["strength", "sensitivity", "group", "category"].includes(e);
   const adminField = document.getElementById("hrAdminReportSearchField");
   if (adminField) adminField.hidden = !hrAdminReportSpec_(e);
+  hrReportInvalidate_();
   if (state.reportPrintColumns = null, refs.reportPrintColumnsField && renderReportPrintColumnsOptions(), refs.reportReferenceField.hidden = !t, refs.reportAgeMinField.hidden = !t, refs.reportAgeMaxField.hidden = !t, refs.reportFromField.hidden = !r, refs.reportToField.hidden = !r, refs.reportValueField.hidden = !s, refs.reportTextField.hidden = "designation" !== e, !s) return;
   const o = {
     strength: {
@@ -2049,6 +2059,8 @@ function applyReportPreset(e) {
 
 function generateReport(e) {
   e && e.preventDefault();
+  if (!state.token || refs.dashboardView.hidden) return;
+  hrReportInvalidate_();
   if (hrAdminReportSpec_(refs.reportType.value)) return hrAdminReportGenerate_();
   const t = refs.reportType.value,
     r = parseDate(refs.reportReferenceDate.value) || new Date,
@@ -2297,6 +2309,7 @@ function resetReportPrintColumns() {
 }
 
 function renderReport() {
+  hrReportGeneratedSignature_ = hrReportSignature_();
   const e = state.reportRows.length,
     t = 0 === state.reportColumns.length;
   refs.reportTitle.textContent = state.reportTitle, refs.reportCriteria.textContent = state.reportCriteria, refs.reportCount.textContent = `${e.toLocaleString("en-IN")} ${hrAdminReportSpec_(state.reportType)?"record"+(e===1?"":"s"):"employee"+(e===1?"":"s")}`, refs.reportGeneratedAt.textContent = `Generated ${new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short"}).format(new Date)}`, refs.reportTableHead.innerHTML = state.reportColumns.map(e => `<th class="${reportColumnClass(e.key||e.label)}" data-report-column-key="${escapeAttribute(e.key||e.label)}">${escapeHtml(e.label)}</th>`).join(""), refs.reportTableBody.innerHTML = state.reportRows.map((e, t) => `<tr>${state.reportColumns.map(r=>{const s=r.get(e,t),o=null==s||""===s?"—":s,i=r.key||r.label,n=reportColumnClass(i),c=escapeAttribute(i);return"Post Sensitivity"===i?`<td class="${n}" data-report-column-key="${c}"><span class="badge sensitivity ${sensitivityClass(o)}">${escapeHtml(o)}</span></td>`:"Strength Status"===i?`<td class="${n}" data-report-column-key="${c}"><span class="badge strength ${strengthClass(o)}">${escapeHtml(o)}</span></td>`:`<td class="${n}" data-report-column-key="${c}">${escapeHtml(o)}</td>`}).join("")}</tr>`).join(""), setupReportColumnResizeHandles(), applySavedReportColumnWidths(), refs.reportTableWrap.hidden = 0 === e || t, refs.reportEmptyState.hidden = 0 !== e && !t, refs.reportEmptyTitle.textContent = t ? "No columns selected" : hrAdminReportSpec_(state.reportType) ? "No matching records in available sources" : "No employees match this report", refs.reportEmptyHint.textContent = t ? 'Open "Columns to print" above and check at least one column.' : "Change the selected dates or filters and generate the report again.", refs.reportExportButton.disabled = 0 === e || t, refs.reportPrintButton.disabled = 0 === e || t, refs.reportFooterSummary.textContent = t ? "Select at least one column to print" : e ? `${e.toLocaleString("en-IN")} matching ${hrAdminReportSpec_(state.reportType)?"record"+(e===1?"":"s"):"employee"+(e===1?"":"s")} ready to print` : "No matching records", applyReportAlignment()
@@ -2307,7 +2320,7 @@ function reportColumnClass(e) {
 }
 
 function exportReportCsv() {
-  if (!state.token || refs.dashboardView.hidden || !state.reportRows.length || !state.reportColumns.length) return;
+  if (!state.token || refs.dashboardView.hidden || !refs.reportDialog.open || !hrReportIsCurrent_() || !state.reportRows.length || !state.reportColumns.length) return;
   const e = [state.reportColumns.map(e => e.label)].concat(state.reportRows.map((e, t) => state.reportColumns.map(r => r.get(e, t)))).map(e => e.map(hrAdminCsvSafe_).join(",")).join("\r\n"),
     t = state.reportType.replace(/[^a-z0-9]+/gi, "_");
   downloadBlob(new Blob(["\ufeff" + e], {
@@ -2316,7 +2329,7 @@ function exportReportCsv() {
 }
 
 function printReport() {
-  state.token && !refs.dashboardView.hidden && state.reportColumns.length && state.reportRows.length && (applyPrintOrientation(), refs.reportGeneratedAt.textContent = `Printed ${new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short"}).format(new Date)}`, document.body.classList.add("printing-report"), window.print())
+  state.token && !refs.dashboardView.hidden && refs.reportDialog.open && hrReportIsCurrent_() && state.reportColumns.length && state.reportRows.length && (applyPrintOrientation(), refs.reportGeneratedAt.textContent = `Printed ${new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short"}).format(new Date)}`, document.body.classList.add("printing-report"), window.print())
 }
 
 function ageOnDate(e, t) {
@@ -4389,7 +4402,7 @@ function hrAlertReset_(){
 }
 function hrAlertTicket_(action,token){
   if(!token)return null;
-  const group=action==="getEmployees"?"employee":["getStickyNotes","saveStickyNote","completeStickyNote","deleteStickyNote"].includes(action)?"reminder":["getDiaryEntries","saveDiaryEntry","deleteDiaryEntry"].includes(action)?"diary":"";
+  const group=["getStickyNotes","saveStickyNote","completeStickyNote","deleteStickyNote"].includes(action)?"reminder":["getDiaryEntries","saveDiaryEntry","deleteDiaryEntry"].includes(action)?"diary":"";
   return group?{group,token,sequence:++hrAlertSequence_}:null;
 }
 function hrAlertAccept_(ticket,payload){
@@ -4479,6 +4492,7 @@ function hrAdminCsvSafe_(value){
   return csvEscape(/^[\s]*[=+@\-\t\r]/.test(s)&&!/^-\d+(?:\.\d+)?$/.test(s)?"'"+s:s);
 }
 function hrAdminReportReset_(){
+  hrReportGeneratedSignature_ = "";
   if(refs.reportDialog?.open)refs.reportDialog.close();
   state.reportRows=[];state.reportColumns=[];state.reportTitle="";state.reportCriteria="";
   if(refs.reportTableHead)refs.reportTableHead.textContent="";
@@ -4600,6 +4614,8 @@ function hrIntegrityBuild_(employees,today){
   return rows.sort((a,b)=>Number(b.severity==="Duplicate")-Number(a.severity==="Duplicate")||a.name.localeCompare(b.name)||a.issue.localeCompare(b.issue));
 }
 function hrHealthReset_(){
+  hrDirectoryLoadSequence_++;
+  if(refs.loadingOverlay)refs.loadingOverlay.hidden=true;
   clearTimeout(state.leftPanelCountsLoadTimer);state.leftPanelCountsLoadTimer=0;
   state.hrBackupAcknowledgedAt=0;
   state.diaryEntries=[];state.fileRecords=[];state.employees=[];state.filtered=[];state.stickyNotes=[];state.namedFilterViews=[];
@@ -4608,13 +4624,17 @@ function hrHealthReset_(){
   const health=document.getElementById("hrHealthDialog");
   if(health){health.querySelector("[data-health-results]").textContent="";health.querySelector("[data-health-summary]").textContent="";health.querySelector("[data-health-meta]").textContent="";health.querySelector("[data-health-search]").value="";}
   for(const d of document.querySelectorAll("dialog[open]"))d.close();
-  for(const id of ["tableBody","diaryEntryList","sidebarQuickDiaryList","stickyActiveList","stickyCompletedList","fileRegisterTableBody"]){
+  for(const id of ["tableBody","diaryEntryList","sidebarQuickDiaryList","stickyActiveList","stickyCompletedList","fileRecordList","diaryCalendarGrid","diaryCalendarDayEntries","diaryPrintList","diaryEmployeeSuggestions","savedFilterViewList","pendingWorkItemList","completedWorkHistoryList","inlineWorkItemList","inlineWorkHistoryList","stickyFocusTitle","stickyFocusDetails","stickyFocusDue","statCardGrid"]){
     const el=document.getElementById(id);if(el)el.textContent="";
   }
   if(refs.employeeForm)refs.employeeForm.reset();
   if(refs.customEmployeeFields)refs.customEmployeeFields.textContent="";
   if(refs.diaryEntryForm)refs.diaryEntryForm.reset();
   if(refs.stickyNoteForm)refs.stickyNoteForm.reset();
+  if(refs.fileRecordForm)refs.fileRecordForm.reset();
+  if(refs.sidebarQuickDiaryForm)refs.sidebarQuickDiaryForm.reset();
+  for(const id of ["stickyActiveCount","stickyCompletedCount","stickySideCount","workDiaryCount","fileRegisterCount"]) { const el=document.getElementById(id);if(el)el.textContent="—"; }
+  if(refs.lastUpdated)refs.lastUpdated.textContent="Not yet refreshed";
 }
 function hrHealthRender_(){
   const d=document.getElementById("hrHealthDialog");
@@ -4636,3 +4656,32 @@ function hrHealthInit_(){
   d.addEventListener("close",()=>{d.querySelector("[data-health-results]").textContent="";d.querySelector("[data-health-summary]").textContent="";d.querySelector("[data-health-meta]").textContent="";d.querySelector("[data-health-search]").value="";});
 }
 document.addEventListener("DOMContentLoaded",hrHealthInit_);
+
+
+/* Prevent stale report output after report criteria or employee data change. */
+let hrDirectoryLoadSequence_=0;
+let hrReportGeneratedSignature_="";
+function hrReportSignature_(){
+  const ids=["reportType","reportReferenceDate","reportAgeMin","reportAgeMax","reportFromDate","reportToDate","reportValue","reportTextValue","hrAdminReportSearch"];
+  return JSON.stringify([state.attentionEmployeeLoadedAt,ids.map(id=>document.getElementById(id)?.value||""),state.reportPrintColumns]);
+}
+function hrReportIsCurrent_(){
+  return Boolean(hrReportGeneratedSignature_)&&hrReportGeneratedSignature_===hrReportSignature_();
+}
+function hrReportInvalidate_(){
+  hrReportGeneratedSignature_="";
+  if(!refs.reportPrintButton||!refs.reportExportButton)return;
+  refs.reportPrintButton.disabled=true;refs.reportExportButton.disabled=true;
+  if(refs.reportFooterSummary)refs.reportFooterSummary.textContent="Generate report to apply current criteria";
+  if(refs.reportTableWrap)refs.reportTableWrap.hidden=true;
+  if(refs.reportEmptyState)refs.reportEmptyState.hidden=false;
+  if(refs.reportEmptyTitle)refs.reportEmptyTitle.textContent="Report needs regeneration";
+  if(refs.reportEmptyHint)refs.reportEmptyHint.textContent="Choose Generate report to preview and export the current selection.";
+}
+function hrReviewInit_(){
+  const ids=["reportReferenceDate","reportAgeMin","reportAgeMax","reportFromDate","reportToDate","reportValue","reportTextValue","hrAdminReportSearch"];
+  for(const id of ids){
+    const el=document.getElementById(id);if(el)el.addEventListener("input",hrReportInvalidate_);
+  }
+}
+document.addEventListener("DOMContentLoaded",hrReviewInit_);
