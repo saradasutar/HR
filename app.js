@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.7.0",
+    FRONTEND_VERSION: "1.7.1",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -468,6 +468,7 @@ function showDashboard() {
 }
 
 function showLogin() {
+  hrAlertReset_();
   hrWorkReset_();
   hrRegisterReset_();
   hrAttentionReset_();
@@ -3728,6 +3729,7 @@ async function changePassword(e) {
 }
 
 function apiRequest(e, t, r = !0) {
+  const alertTicket = hrAlertTicket_(e, r ? state.token : "");
   return new Promise((s, o) => {
     if (!isApiConfigured()) return void o(Object.assign(new Error("Google Apps Script URL is not configured."), {
       code: "NOT_CONFIGURED"
@@ -3756,7 +3758,11 @@ function apiRequest(e, t, r = !0) {
       }, CONFIG.REQUEST_TIMEOUT_MS),
       m = e => {
         if (e.data && e.data.channel === CONFIG.CHANNEL && e.data.requestId === i && !d)
-          if (d = !0, clearTimeout(u), c(), e.data.ok) s(e.data.data || {});
+          if (d = !0, clearTimeout(u), c(), e.data.ok) {
+            const payload = e.data.data || {};
+            try { hrAlertAccept_(alertTicket, payload); } catch (_) { /* Alerts must never interrupt existing API operations. */ }
+            s(payload);
+          }
           else {
             const t = Object.assign(new Error(e.data.message || "Request failed."), {
               code: e.data.code || "API_ERROR"
@@ -3972,7 +3978,7 @@ function hrAttentionDays_(value, today) {
 }
 function hrAttentionBuild_(employees, notes, diary, pendingKey, today) {
   const rows=[];
-  const add=(category,title,detail,days,source,code="",due="")=>rows.push({category,title:String(title||"Untitled"),detail:String(detail||""),days,source,code,due});
+  const add=(category,title,detail,days,source,code="",due="",priority="U")=>rows.push({category,title:String(title||"Untitled"),detail:String(detail||""),days,source,code,due,priority});
   for(const employee of employees) {
     const name=employee["Employee Name"]||"Employee name not recorded", code=String(employee["Employee Code"]||"");
     const status=strengthStatus(employee), present=isPresentStrengthStatus(status);
@@ -3987,8 +3993,11 @@ function hrAttentionBuild_(employees, notes, diary, pendingKey, today) {
       if(missing.length) add("verify",name,"Check: "+missing.join(", "),null,"employee",code);
     } else if(status==="Not set") add("verify",name,"Strength status not recorded",null,"employee",code);
     if(pendingKey) {
-      const count=pendingWorkItems(employee[pendingKey]).length;
-      if(count) add("pending",name,count+" recorded pending work line"+(count===1?"":"s"),null,"employee",code);
+      for (const line of pendingWorkItems(employee[pendingKey])) {
+        const item=hrWorkParse_(line), labels=hrWorkLabels_(item);
+        const days=hrAttentionDays_(item.due,today);
+        add("pending",name,item.subject+" · "+labels.status+" · "+labels.priority+" priority",days,"employee",code,item.due,item.priority);
+      }
     }
   }
   for(const note of notes) {
@@ -4006,13 +4015,12 @@ function hrAttentionBuild_(employees, notes, diary, pendingKey, today) {
 function hrAttentionRender_() {
   const dialog=document.getElementById("hrAttentionDialog");
   if(!dialog||!dialog.open||!state.token||refs.dashboardView.hidden)return;
-  const cats=[["all","All items"],["retirement","Retirements ≤ 1 year"],["pending","Employees with pending work"],["reminder","Active reminders"],["followup","Marked follow-ups"],["verify","Record checks"]];
-  const overdue=hrAttentionRows_.filter(row=>["reminder","followup"].includes(row.category)&&row.days!==null&&row.days<0).length;
-  const next30=hrAttentionRows_.filter(row=>row.days!==null&&row.days>=0&&row.days<=30&&row.category!=="verify").length;
-  const cards=[["overdue","Past due / review",overdue],["next30","Due within 30 days",next30],...cats.slice(1).map(([key,label])=>[key,label,hrAttentionRows_.filter(row=>row.category===key).length])];
+  const cats=[["all","All items"],["retirement","Retirements ≤ 1 year"],["pending","Open work items"],["reminder","Active reminders"],["followup","Marked follow-ups"],["verify","Record checks"]];
+  const filters=[["overdue","Past due / review"],["today","Due today"],["next7","Due within 7 days"],["next30","Due within 30 days"],["high","High-priority work"]];
+  const cards=filters.concat(cats.slice(1)).map(([key,label])=>[key,label,hrAttentionRows_.filter(row=>hrAlertMatches_(row,key)).length]);
   dialog.querySelector("[data-attention-cards]").innerHTML=cards.map(([key,label,count])=>'<button type="button" data-attention-filter="'+key+'" aria-pressed="'+(hrAttentionCategory_===key)+'"><span>'+escapeHtml(label)+'</span><strong>'+count+'</strong></button>').join("");
   const select=dialog.querySelector("[data-attention-select]");select.value=hrAttentionCategory_;
-  const filtered=hrAttentionRows_.map((row,index)=>({row,index})).filter(({row})=>hrAttentionCategory_==="all"||hrAttentionCategory_==="overdue"&&["reminder","followup"].includes(row.category)&&row.days!==null&&row.days<0||hrAttentionCategory_==="next30"&&row.category!=="verify"&&row.days!==null&&row.days>=0&&row.days<=30||row.category===hrAttentionCategory_);
+  const filtered=hrAttentionRows_.map((row,index)=>({row,index})).filter(({row})=>hrAlertMatches_(row,hrAttentionCategory_));
   const search=dialog.querySelector("[data-attention-search]").value.trim().toLowerCase();
   const matching=filtered.filter(({row})=>!search||[row.title,row.detail,row.category,row.due].join(" ").toLowerCase().includes(search));
   const results=dialog.querySelector("[data-attention-results]");
@@ -4044,13 +4052,7 @@ async function hrAttentionLoad_() {
 function hrAttentionInit_() {
   const dialog=document.getElementById("hrAttentionDialog"),launch=document.getElementById("hrAttentionButton");
   if(!dialog||!launch)return;
-  launch.addEventListener("click",()=>{
-    if(!state.token||refs.dashboardView.hidden)return;
-    if(isMobileSidebarWidth())closeMobileSidebar();
-    hrAttentionCategory_="all";dialog.querySelector("[data-attention-search]").value="";
-    if(!dialog.open)dialog.showModal();
-    hrAttentionLoad_();
-  });
+  launch.addEventListener("click",()=>hrAttentionOpen_("all"));
   dialog.addEventListener("close",()=>{
     hrAttentionGeneration_++;hrAttentionRows_=[];
     dialog.querySelector("[data-attention-results]").textContent="";
@@ -4348,3 +4350,85 @@ function hrWorkInit_(){
   });
 }
 document.addEventListener("DOMContentLoaded",hrWorkInit_);
+
+
+/* Alert overview: aggregate already-authorized API responses in volatile memory.
+   No extra polling, external notification, localStorage or database write. */
+let hrAlertSources_={employee:null,reminder:null,diary:null};
+let hrAlertSequence_=0;
+let hrAlertSession_="";
+let hrAlertTimer_=0;
+function hrAlertReset_(){
+  hrAlertSources_={employee:null,reminder:null,diary:null};hrAlertSession_="";
+  clearInterval(hrAlertTimer_);hrAlertTimer_=0;
+  const box=document.getElementById("hrAlertStrip");
+  if(box){box.hidden=true;box.querySelector("[data-alert-coverage]").textContent="";box.querySelectorAll("[data-alert-count]").forEach(el=>el.textContent="—");}
+}
+function hrAlertTicket_(action,token){
+  if(!token)return null;
+  const group=action==="getEmployees"?"employee":["getStickyNotes","saveStickyNote","completeStickyNote","deleteStickyNote"].includes(action)?"reminder":["getDiaryEntries","saveDiaryEntry","deleteDiaryEntry"].includes(action)?"diary":"";
+  return group?{group,token,sequence:++hrAlertSequence_}:null;
+}
+function hrAlertAccept_(ticket,payload){
+  if(!ticket||ticket.token!==state.token||!state.token||!refs.dashboardView||refs.dashboardView.hidden)return;
+  if(hrAlertSession_!==ticket.token){hrAlertReset_();hrAlertSession_=ticket.token;}
+  const key=ticket.group,items=payload[key==="employee"?"employees":key==="reminder"?"notes":"entries"];
+  if(!Array.isArray(items))return;
+  const previous=hrAlertSources_[key];if(previous&&previous.sequence>ticket.sequence)return;
+  let pendingKey="";
+  if(key==="employee"){
+    const columns=Array.isArray(payload.columns)?payload.columns.map(String):CORE_COLUMNS;
+    const labelMap=payload.columnLabels||{};
+    const normalize=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    pendingKey=columns.find(field=>normalize(field).includes("pending work")||normalize(labelMap[field]).includes("pending work"))||"";
+  }
+  hrAlertSources_[key]={items,sequence:ticket.sequence,at:Date.now(),pendingKey};
+  hrAlertRender_();
+  if(!hrAlertTimer_)hrAlertTimer_=setInterval(()=>{if(!document.hidden)hrAlertRender_();},60000);
+}
+function hrAlertMatches_(row,category){
+  if(category==="all")return true;
+  const deadline=["pending","reminder","followup"].includes(row.category);
+  if(category==="overdue")return deadline&&row.days!==null&&row.days<0;
+  if(category==="today")return row.category!=="verify"&&row.days===0;
+  if(category==="next7")return row.category!=="verify"&&row.days!==null&&row.days>=0&&row.days<=7;
+  if(category==="next30")return row.category!=="verify"&&row.days!==null&&row.days>=0&&row.days<=30;
+  if(category==="high")return row.category==="pending"&&row.priority==="H";
+  return row.category===category;
+}
+function hrAlertRows_(){
+  const sources=hrAlertSources_;
+  return hrAttentionBuild_(sources.employee?.items||[],sources.reminder?.items||[],sources.diary?.items||[],sources.employee?.pendingKey||"",hrProfileDate_(isoToday()));
+}
+function hrAlertRender_(){
+  const box=document.getElementById("hrAlertStrip");
+  if(!box||!state.token||state.token!==hrAlertSession_||!refs.dashboardView||refs.dashboardView.hidden)return;
+  const rows=hrAlertRows_(),sources=hrAlertSources_,count=Object.values(sources).filter(Boolean).length;
+  box.hidden=false;
+  for(const button of box.querySelectorAll("[data-alert-filter]")){
+    const key=button.dataset.alertFilter,n=rows.filter(row=>hrAlertMatches_(row,key)).length;
+    const el=button.querySelector("[data-alert-count]"),value=count?String(n):"—";
+    if(el.textContent!==value)el.textContent=value;
+    button.classList.toggle("has-alert",n>0);
+  }
+  const coverage=count+"/3 sources loaded"+(sources.employee&&!sources.employee.pendingKey?" · Pending Work not configured":"")+" · Last loaded data";
+  const el=box.querySelector("[data-alert-coverage]");if(el.textContent!==coverage)el.textContent=coverage;
+  el.title=Object.entries(sources).map(([key,value])=>key+": "+(value?new Date(value.at).toLocaleString("en-IN"):"not loaded")).join(" | ");
+}
+function hrAttentionOpen_(category){
+  const dialog=document.getElementById("hrAttentionDialog");
+  if(!dialog||!state.token||refs.dashboardView.hidden)return;
+  if(isMobileSidebarWidth())closeMobileSidebar();
+  hrAttentionCategory_=category;dialog.querySelector("[data-attention-search]").value="";
+  if(!dialog.open)dialog.showModal();
+  hrAttentionLoad_();
+}
+function hrAlertInit_(){
+  const box=document.getElementById("hrAlertStrip");if(!box)return;
+  box.addEventListener("click",event=>{
+    const button=event.target.closest("[data-alert-filter]");if(button)hrAttentionOpen_(button.dataset.alertFilter);
+  });
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)hrAlertRender_();});
+  window.addEventListener("focus",hrAlertRender_);
+}
+document.addEventListener("DOMContentLoaded",hrAlertInit_);
