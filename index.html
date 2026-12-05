@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261205-alerts-2" as="script">
+  <link rel="preload" href="app.js?v=20261205-reports-2" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -259,6 +259,22 @@
 }
 }
 </style>
+<style id="hr-admin-reports-v2">
+@media screen{
+#reportDialog #hrAdminReportSearchField[hidden]{display:none!important}
+#reportDialog .report-presets .hr-admin-preset{border-color:#b5d4d9;background:#edf7f8;color:#175761}
+#reportDialog .report-presets .hr-admin-preset:focus-visible{outline:2px solid #0d9488;outline-offset:2px}
+#reportDialog #reportType optgroup{font-weight:700}
+#reportDialog #reportCriteria{white-space:normal;overflow-wrap:anywhere}
+#reportDialog #reportTable td[data-report-column-key^="admin-"]{white-space:normal;overflow-wrap:anywhere;max-width:420px;line-height:1.4}
+}
+@media print{
+body.printing-report #reportDialog #reportTable thead{display:table-header-group!important}
+body.printing-report #reportDialog #reportTable tr{break-inside:avoid;page-break-inside:avoid}
+body.printing-report #reportDialog #reportTable td[data-report-column-key^="admin-"]{white-space:normal!important;overflow-wrap:anywhere!important;color:#111!important;background:white!important}
+body.printing-report #reportDialog #reportCriteria{white-space:normal!important;overflow-wrap:anywhere!important}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -309,7 +325,7 @@
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.7.1</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.7.2</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -371,7 +387,7 @@
           </div>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.7.1</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.7.2</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -684,7 +700,7 @@
   <dialog id="reportDialog" class="modal report-modal">
     <div class="report-sheet">
       <header class="modal-header report-header">
-        <div><p class="eyebrow">HR analysis</p><h2>Reports Centre</h2><p>Filter by age, dates, status, group, category, designation or post sensitivity, then print or export.</p></div>
+        <div><p class="eyebrow">HR analysis</p><h2>Reports Centre</h2><p>Employee, establishment and work statements · choose columns, preview, print or export.</p></div>
         <button class="modal-close" type="button" data-close-dialog="reportDialog" aria-label="Close reports centre">×</button>
       </header>
 
@@ -698,6 +714,10 @@
           <button class="report-preset" type="button" data-report-preset="present-non-sensitive">Present · Non-Sensitive</button>
           <button class="report-preset current-filter-preset" type="button" data-report-preset="filtered">Current dashboard filters</button>
           <button class="report-preset" type="button" data-report-preset="not-present">Relieved / transferred / retired</button>
+          <button class="report-preset hr-admin-preset" type="button" data-report-preset="admin-strength">Working strength</button>
+          <button class="report-preset hr-admin-preset" type="button" data-report-preset="admin-work">Pending work</button>
+          <button class="report-preset hr-admin-preset" type="button" data-report-preset="admin-overdue">Past-due work</button>
+          <button class="report-preset hr-admin-preset" type="button" data-report-preset="admin-attention">Attention statement</button>
         </section>
 
         <form id="reportForm" class="report-controls">
@@ -716,6 +736,19 @@
               <option value="designation">Designation-wise employees</option>
               <option value="filtered">Current dashboard filters</option>
               <option value="all">Complete employee list</option>
+              <optgroup label="Establishment statements">
+                <option value="admin-strength">Group &amp; designation-wise working strength</option>
+                <option value="admin-vacancy">Sanctioned strength planning</option>
+                <option value="admin-retirement">Retirement review — next 12 months</option>
+                <option value="admin-sensitive">Post classification &amp; office tenure</option>
+                <option value="admin-record-check">Employee record verification</option>
+              </optgroup>
+              <optgroup label="Administrative work statements">
+                <option value="admin-work">Open pending work</option>
+                <option value="admin-overdue">Past-due pending work</option>
+                <option value="admin-completed">Completed-work history</option>
+                <option value="admin-attention">Administrative attention statement</option>
+              </optgroup>
             </select></label>
             <label id="reportReferenceField" class="report-field"><span>Age as on date</span><input id="reportReferenceDate" type="date"></label>
             <label id="reportAgeMinField" class="report-field"><span>Minimum age</span><input id="reportAgeMin" type="number" min="0" max="100" value="50"></label>
@@ -724,6 +757,7 @@
             <label id="reportToField" class="report-field" hidden><span>To date</span><input id="reportToDate" type="date"></label>
             <label id="reportValueField" class="report-field" hidden><span id="reportValueLabel">Select value</span><select id="reportValue"></select></label>
             <label id="reportTextField" class="report-field" hidden><span>Designation contains</span><input id="reportTextValue" type="search" placeholder="For example: Engineer"></label>
+            <label id="hrAdminReportSearchField" class="report-field" hidden><span>Search statement</span><input id="hrAdminReportSearch" type="search" placeholder="Employee, designation or subject"></label>
           </div>
           <div id="reportPrintColumnsField" class="report-print-columns-field">
             <div class="field-filter-control"><span>Columns to print</span><details id="reportPrintColumnsPicker" class="field-filter-picker"><summary id="reportPrintColumnsSummary">Using default columns…</summary><div id="reportPrintColumnsOptions" class="field-filter-options" aria-label="Choose which columns to include in this printout"></div></details></div>
@@ -1048,7 +1082,7 @@
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="app.js?v=20261205-alerts-2"></script>
+  <script src="app.js?v=20261205-reports-2"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
