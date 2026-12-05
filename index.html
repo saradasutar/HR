@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261205-review-2" as="script">
+  <link rel="preload" href="app.js?v=20261205-compact-3" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -297,6 +297,78 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
 @media(max-width:700px){#hrHealthDialog .hr-health-body{padding:8px}#hrHealthDialog .hr-health-tools button{flex:1 1 145px;min-height:40px}#hrHealthDialog .hr-health-results{max-height:45dvh}}
 }
 </style>
+<style id="hr-compact-v3">
+@media screen{
+#dashboardView .topbar-main{display:flex!important;align-items:center!important;justify-content:space-between!important;flex-wrap:wrap!important;gap:6px!important;padding:7px 10px!important}
+#dashboardView .topbar-brand{flex:1 1 230px!important;min-width:0!important;gap:7px!important}
+#dashboardView .topbar-actions{display:flex!important;flex:0 1 auto!important;align-items:center!important;flex-wrap:wrap!important;gap:5px!important;min-width:0!important}
+#dashboardView .topbar-work-actions{display:flex!important;flex:0 0 auto!important;min-width:0!important}
+#dashboardView .topbar-actions .user-chip{padding:3px 5px!important;min-height:32px!important;gap:5px!important;box-shadow:none!important}
+#dashboardView .topbar-actions .avatar{width:28px!important;height:28px!important;min-width:28px!important;font-size:12px!important}
+#dashboardView .topbar-actions .user-text{max-width:140px!important}
+#dashboardView .topbar-actions .user-text strong{font-size:11px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dashboardView .topbar-actions .user-text small{font-size:10px!important}
+#dashboardView .hr-header-menu{position:relative;flex:0 0 auto;z-index:25}
+#dashboardView .hr-header-menu>summary,#dashboardView .hr-quick-filters>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:5px;min-height:34px;padding:5px 9px;border:1px solid #b8d0d8;border-radius:7px;background:#fff;color:#174b5d;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+#dashboardView :is(.hr-header-menu,.hr-quick-filters)>summary::-webkit-details-marker{display:none}
+#dashboardView .hr-header-menu-body{position:absolute;top:calc(100% + 5px);right:0;width:230px;max-width:calc(100vw - 24px);padding:9px;display:grid;gap:6px;border:1px solid #b7d1db;border-radius:9px;background:#f5fafb;color:#173e51;box-shadow:0 8px 22px #14374724;z-index:100}
+#dashboardView .hr-header-menu:not([open])>.hr-header-menu-body{display:none!important}
+#dashboardView .hr-header-menu-body button{width:100%!important;text-align:left!important;justify-content:flex-start!important}
+#dashboardView .hr-header-menu-body :is(.last-updated,.dashboard-version-pair){display:flex!important;position:static!important;flex-wrap:wrap!important;font-size:11px!important;white-space:normal!important;min-height:0!important;margin:2px 0!important}
+#dashboardView .topbar-stats{gap:6px!important;padding:5px 10px 6px!important;margin:0!important}
+#dashboardView .topbar-stats .stat-card{min-height:60px!important;height:auto!important;padding:6px 8px!important;gap:6px!important;border-radius:8px!important;box-shadow:none!important}
+#dashboardView .topbar-stats .stat-card .stat-icon{width:30px!important;height:30px!important;min-width:30px!important;font-size:13px!important}
+#dashboardView .topbar-stats .stat-card strong{font-size:22px!important;line-height:1.08!important}
+#dashboardView .topbar-stats .stat-card span{font-size:11px!important;line-height:1.2!important}
+#dashboardView .topbar-stats .stat-card small{font-size:10px!important;line-height:1.2!important}
+#dashboardView .panel-heading{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:6px!important;padding:8px 10px!important}
+#dashboardView .panel-heading-top{flex:1 1 185px!important;min-width:0!important}
+#dashboardView .panel-actions{flex:0 1 auto!important;gap:4px!important}
+#dashboardView .panel-heading-title h2{margin:0!important;font-size:16px!important}
+#dashboardView .panel-heading-title p{font-size:11px!important;margin:2px 0 0!important;line-height:1.25!important}
+#dashboardView .toolbar{display:flex!important;flex-wrap:wrap!important;align-items:center!important;padding:6px 10px!important;gap:5px!important}
+#dashboardView .toolbar .search-box{flex:1 1 180px!important;min-width:120px!important;max-width:none!important;width:auto!important;min-height:36px!important}
+#dashboardView .toolbar .search-box input{min-height:34px!important;font-size:13px!important}
+#dashboardView .hr-quick-filters{position:relative;flex:0 0 auto;z-index:12}
+#dashboardView .hr-quick-filters>summary{min-height:36px}
+#dashboardView #hrQuickFilterCount:not(:empty){background:#deeeed;border-radius:12px;padding:2px 5px;color:#12645e}
+#dashboardView .hr-quick-filter-body{position:absolute;right:0;top:calc(100% + 5px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:330px;max-width:calc(100vw - 24px);gap:6px;padding:9px;border:1px solid #bdd4dc;border-radius:9px;background:#fff;box-shadow:0 8px 20px #14374720}
+#dashboardView .hr-quick-filters:not([open])>.hr-quick-filter-body{display:none!important}
+#dashboardView .hr-quick-filter-body select{width:100%!important;min-width:0!important;max-width:none!important;min-height:37px!important;font-size:12px!important}
+#dashboardView .hr-directory-tools[open]{flex:0 0 auto!important}
+#dashboardView .hr-directory-tools-body{position:absolute;top:calc(100% + 5px);right:0;width:260px;max-width:calc(100vw - 24px);padding:8px!important;display:grid!important;grid-template-columns:1fr!important;border:1px solid #bdd4dc;border-radius:9px;background:#f7fbfc;box-shadow:0 8px 20px #14374720;z-index:30}
+#dashboardView .hr-directory-tools:not([open])>.hr-directory-tools-body{display:none!important}
+#dashboardView .hr-directory-tools-body button{width:100%!important;justify-content:flex-start!important;text-align:left!important}
+#dashboardView .hr-directory-tools{z-index:20}
+@media(min-width:900px){
+#dashboardView .dashboard-sidebar:not(.collapsed){width:216px!important;min-width:216px!important;max-width:216px!important;flex-basis:216px!important}
+#dashboardView .dashboard-sidebar .sidebar-nav-item{min-height:36px!important;padding:5px 8px!important;gap:7px!important}
+#dashboardView .dashboard-sidebar .sidebar-section-label{margin:8px 6px 3px!important}
+}
+@media(max-width:899px){
+#dashboardView .topbar-main{padding:6px 8px!important}
+#dashboardView .topbar-brand{flex-basis:100%!important}
+#dashboardView .topbar-actions{width:100%!important;justify-content:flex-start!important}
+#dashboardView .topbar-actions .user-chip{margin-left:auto!important}
+#dashboardView .topbar-actions .user-text{display:none!important}
+#dashboardView .topbar-actions button{min-height:36px!important}
+#dashboardView .topbar-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:4px!important;padding:4px 8px!important}
+#dashboardView .topbar-stats .stat-card{min-height:56px!important;padding:5px!important;gap:4px!important}
+#dashboardView .topbar-stats .stat-card .stat-icon{display:none!important}
+#dashboardView .topbar-stats .stat-card span{font-size:10px!important;overflow-wrap:anywhere!important}
+#dashboardView .topbar-stats .stat-card strong{font-size:20px!important}
+#dashboardView .topbar-stats .stat-card small{display:none!important}
+#dashboardView .hr-mobile-shortcuts{display:flex!important;overflow-x:auto!important;gap:5px!important;margin:0 0 5px!important;padding:3px 0!important;scrollbar-width:thin;overscroll-behavior-x:contain}
+#dashboardView .hr-mobile-shortcuts button{flex:0 0 auto!important;min-width:78px!important;min-height:39px!important;padding:5px 8px!important;white-space:nowrap!important}
+#dashboardView .panel-heading{padding:6px 8px!important}
+#dashboardView .panel-actions button:not([hidden]),#dashboardView .hr-directory-tools>summary{min-height:38px!important;padding:5px 8px!important}
+#dashboardView .toolbar{padding:5px 8px!important}
+#dashboardView .hr-quick-filter-body{position:fixed;left:10px;right:10px;top:auto;width:auto;max-width:none}
+#dashboardView .hr-directory-tools-body{position:fixed;left:10px;right:10px;top:auto;width:auto;max-width:none;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+#dashboardView .hr-header-menu-body{right:auto;left:0}
+}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -347,7 +419,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.7.4</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.7.5</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -368,8 +440,8 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
       <button id="fileRegisterButton" class="sidebar-nav-item file-register-launch-btn" type="button" aria-haspopup="dialog" title="File Register"><span class="sidebar-nav-icon" aria-hidden="true">📁</span><span class="sidebar-nav-label">File Register</span><b id="fileRegisterCount">0</b></button>
       <p class="sidebar-section-label">Service &amp; reports</p>
       <button id="hrServiceButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Administrative Service Registers"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Service Registers</span></button>
-      <button class="sidebar-nav-item hr-workspace-shortcut" type="button" data-hr-shortcut="fr56Open" title="FR 56(j) Register"><span class="sidebar-nav-icon" aria-hidden="true">▣</span><span class="sidebar-nav-label">FR 56(j) Register</span></button>
-      <button class="sidebar-nav-item hr-workspace-shortcut" type="button" data-hr-shortcut="reportsButton" title="Reports &amp; Print"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Reports &amp; Print</span></button>
+      <button id="fr56Open" class="sidebar-nav-item" type="button" title="FR 56(j) Register"><span class="sidebar-nav-icon" aria-hidden="true">▣</span><span class="sidebar-nav-label">FR 56(j) Register</span></button>
+      <button id="reportsButton" class="sidebar-nav-item" type="button" title="Reports &amp; Print"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Reports &amp; Print</span></button>
       <button id="hrHealthButton" class="sidebar-nav-item admin-only" type="button" aria-haspopup="dialog" title="Data integrity and backup health" hidden><span class="sidebar-nav-icon" aria-hidden="true">✓</span><span class="sidebar-nav-label">System Health</span></button>
       <details class="hr-quick-diary-fold">
         <summary title="Expand quick diary">Quick Diary <span aria-hidden="true">+</span></summary>
@@ -402,23 +474,28 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
         </div>
         <div class="topbar-actions">
           <div class="topbar-work-actions">
-            <button id="fr56Open" class="soft-btn" type="button">FR 56(j) Register</button>
-            <button id="reportsButton" class="soft-btn report-launch-btn" type="button"><span aria-hidden="true">▤</span> Reports &amp; Print</button>
-            <button id="backupButton" class="soft-btn admin-only" type="button">Create backup</button>
-            <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
             <button id="addEmployeeButton" class="primary-btn admin-only" type="button"><span aria-hidden="true">＋</span> Add employee</button>
           </div>
-          <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
-          <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.7.4</strong></span>
-            <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
-          </div>
-          <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
           <button id="refreshButton" class="soft-btn" type="button" title="Refresh employee data">↻ <span>Refresh</span></button>
           <div class="user-chip">
             <span id="userInitial" class="avatar">A</span>
             <span class="user-text"><strong id="displayName">Administrator</strong><small id="roleLabel">Admin access</small></span>
           </div>
+          <details id="hrHeaderMenu" class="hr-header-menu">
+            <summary aria-label="Dashboard settings and information">Settings <span aria-hidden="true">▾</span></summary>
+            <div class="hr-header-menu-body" role="group" aria-label="Dashboard settings and information">
+            <button id="backupButton" class="soft-btn admin-only" type="button">Create backup</button>
+            <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
+          <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
+          <div class="version-pair dashboard-version-pair" aria-label="Application versions">
+            <span>FE <strong id="dashboardFrontendVersion">v1.7.5</strong></span>
+            <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
+          </div>
+          <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
+
+              <button type="button" class="soft-btn" data-hr-shortcut="changePasswordButton">Change password</button>
+            </div>
+          </details>
           <button id="logoutButton" class="logout-btn" type="button">Logout</button>
         </div>
       </div>
@@ -459,11 +536,13 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
         <button type="button" data-hr-shortcut="reportsButton">Reports</button>
         <button type="button" data-hr-shortcut="hrServiceButton">Registers</button>
         <button type="button" data-hr-shortcut="hrWorkButton">Pending work</button>
+        <button type="button" data-hr-shortcut="fileRegisterButton">Files</button>
+        <button type="button" data-hr-shortcut="fr56Open">FR 56(j)</button>
       </nav>
       <section class="data-panel">
         <div class="panel-heading">
           <div class="panel-heading-top">
-            <div class="panel-heading-title"><h2>Employee directory <span class="feature-version">Workspace 2.0</span></h2><p id="resultSummary">0 records · Click a row for a compact four-column employee profile</p></div>
+            <div class="panel-heading-title"><h2>Employee directory</h2><p id="resultSummary">0 records</p></div>
           </div>
           <div class="panel-actions">
             <input id="csvFileInput" type="file" accept=".csv,text/csv" hidden>
@@ -505,10 +584,12 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
             <input id="globalSearch" type="search" placeholder="Search name, code, designation, address, mobile, email…">
             <kbd>Ctrl / ⌘ K</kbd>
           </label>
+          <details id="hrQuickFilters" class="hr-quick-filters"><summary>Quick filters <span id="hrQuickFilterCount" aria-live="polite"></span></summary><div class="hr-quick-filter-body">
           <select id="groupFilter" aria-label="Filter by group"><option value="">All groups</option></select>
           <select id="categoryFilter" aria-label="Filter by category"><option value="">All categories</option></select>
           <select id="statusFilter" aria-label="Filter by present strength status"><option value="">All strength statuses</option></select>
           <select id="sensitivityFilter" aria-label="Filter by post sensitivity"><option value="">All post sensitivities</option></select>
+          </div></details>
           <button id="clearFilters" class="text-btn" type="button" title="Clear the current filters and reset the saved default filter view">Clear</button>
         </div>
 
@@ -1126,7 +1207,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="app.js?v=20261205-review-2"></script>
+  <script src="app.js?v=20261205-compact-3"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
