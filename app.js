@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.7.5",
+    FRONTEND_VERSION: "1.7.6",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -532,6 +532,7 @@ function applyEmployeePayload(e, t = {}) {
   if (!Array.isArray(e && e.employees) || e.employees.some(row => !row || typeof row !== "object" || Array.isArray(row))) throw Object.assign(new Error("The backend response did not contain an employee list."), {
     code: "INVALID_RESPONSE"
   });
+  state.workArchiveEnabled = e.workArchiveEnabled === true;
   state.attentionEmployeeLoadedAt = Date.now(), state.employees = e.employees, state.columns = Array.isArray(e.columns) && e.columns.length ? e.columns.map(String) : CORE_COLUMNS.slice(), state.customColumns = Array.isArray(e.customColumns) ? e.customColumns.filter(e => e && e.key).map(e => ({
     key: String(e.key),
     label: String(e.label || e.key)
@@ -2440,7 +2441,7 @@ async function moveInlineSelectedWork() {
         d = n.map(e => `Completed on ${l} — ${e}`),
         c = completedWorkHistoryItems(inlineEmployeeValue(r, t, e)),
         u = d.concat(c).join("\n");
-      if (u.length > 500) throw new Error("Completed Work History can hold 500 characters. Remove or export older history before moving more work.");
+      if (u.length > 500) throw new Error("Legacy history is full. No work was removed. Use the permanent Pending Work Centre archive after the backend is upgraded.");
       setInlineEmployeeValue(r, s, a.join("\n")), setInlineEmployeeValue(r, e, u);
       const m = r.querySelector('[data-action="inline-work"]');
       m && (m.textContent = `Moved ${n.length} · Save row`, m.classList.add("has-work-draft")), refs.inlineWorkDialog.close(), showToast(`${n.length} finished work item${1===n.length?"":"s"} moved in this filtered row. Choose Save to keep the change.`)
@@ -3528,7 +3529,7 @@ async function moveSelectedWorkToCompleted() {
         a = o.map(e => `Completed on ${n} — ${e}`),
         l = completedWorkHistoryItems(r ? r.value : ""),
         d = a.concat(l).join("\n");
-      if (d.length > 500) throw new Error("Completed Work History can hold 500 characters. Remove or export older history before moving more work.");
+      if (d.length > 500) throw new Error("Legacy history is full. No work was removed. Use the permanent Pending Work Centre archive after the backend is upgraded.");
       e.value = i.join("\n"), r.value = d, renderPendingWorkArchiveTools(!0), refs.completedWorkHistoryDetails.open = !1, showToast(`${o.length} work item${1===o.length?"":"s"} moved to completed history. Choose Save employee to keep the change.`)
     } catch (e) {
       refs.employeeFormError.textContent = friendlyError(e)
@@ -4272,10 +4273,12 @@ document.addEventListener("DOMContentLoaded",hrRegisterInit_);
 let hrWorkRows_=[];
 let hrWorkEditing_=null;
 function hrWorkParse_(raw,completed=false){
-  const line=String(raw||"").trim();
+  let line=String(raw||"").trim();
+  let completedOn="";
+  if(completed){const prefix=line.match(/^Completed on (\S+)\s+[—–-]\s+(.+)$/i);if(prefix&&hrProfileDate_(prefix[1])){completedOn=toIsoDate(prefix[1]);line=prefix[2];}}
   const match=line.match(/^(.*?)\s+\[HRW1;P=(H|N|L|U);S=(P|I|W|U);D=(\d{4}-\d{2}-\d{2}|-)\]$/);
-  if(!match||!match[1].trim()||(match[4]!=="-"&&!hrProfileDate_(match[4])))return {subject:line,priority:"U",status:completed?"C":"U",due:""};
-  return {subject:match[1],priority:match[2],status:completed?"C":match[3],due:match[4]==="-"?"":match[4]};
+  if(!match||!match[1].trim()||(match[4]!=="-"&&!hrProfileDate_(match[4])))return {subject:line,priority:"U",status:completed?"C":"U",due:"",...(completed?{completedOn}:{})};
+  return {subject:match[1],priority:match[2],status:completed?"C":match[3],due:match[4]==="-"?"":match[4],...(completed?{completedOn}:{})};
 }
 function hrWorkEncode_(subject,priority,status,due){
   if(!subject.trim()||/[\r\n]/.test(subject)||!["H","N","L","U"].includes(priority)||!["P","I","W","U"].includes(status)||due&&!hrProfileDate_(due))throw Error("Enter a one-line subject, valid status, priority and date.");
@@ -4303,22 +4306,27 @@ function hrWorkBuild_(employees,pendingKey,historyKey,today){
       });
     }
   }
-  return rows.sort((a,b)=>Number(a.status==="C")-Number(b.status==="C")||((a.days??Infinity)-(b.days??Infinity))||Number(b.priority==="H")-Number(a.priority==="H")||a.name.localeCompare(b.name));
+  return rows.sort((a,b)=>Number(a.status==="C")-Number(b.status==="C")||(a.status==="C"&&b.status==="C"?String(b.completedOn||"").localeCompare(String(a.completedOn||"")):((a.days??Infinity)-(b.days??Infinity))||Number(b.priority==="H")-Number(a.priority==="H"))||a.name.localeCompare(b.name));
 }
 function hrWorkRender_(){
   const d=document.getElementById("hrWorkDialog");if(!d||!d.open||!state.token||refs.dashboardView.hidden)return;
   const key=pendingWorkColumnKey(),history=completedWorkHistoryColumnKey(),loaded=Boolean(state.attentionEmployeeLoadedAt),admin=state.role==="admin";
-  const all=loaded?hrWorkBuild_(state.employees,key,history,hrProfileDate_(isoToday())):[];
+  const all=loaded?hrWorkBuild_(state.employees,key,history,hrProfileDate_(isoToday())).concat(hrPermanentHistoryRows_()):[];
   const active=all.filter(row=>row.status!=="C"),past=active.filter(row=>row.days!==null&&row.days<0),high=active.filter(row=>row.priority==="H");
   d.querySelector("[data-work-summary]").innerHTML=[["Open",active.length],["In progress",active.filter(row=>row.status==="I").length],["High priority",high.length],["Past due",past.length],["Completed",all.length-active.length]].map(([label,count])=>'<div><small>'+label+'</small><strong>'+count+'</strong></div>').join("");
-  d.querySelector("[data-work-status]").textContent=(!loaded?"Directory not loaded; close and use Refresh.":!key?"Pending Work column is not configured; use Manage columns.":"Using latest loaded employee records.")+" • "+(history?"Completed history configured.":"Completed history not yet configured.")+" • Existing fields retain their 500-character limits.";
+  d.querySelector("[data-work-status]").textContent=(!loaded?"Directory not loaded; close and use Refresh.":!key?"Pending Work column is not configured; use Manage columns.":"Using latest loaded employee records.")+" • "+(history?"Completed history configured.":"Completed history not yet configured.")+" • "+(hrHistoryEnabled_()?(hrPermanentHistoryLoaded_?"Permanent register loaded.":"Permanent register not loaded; use Refresh history."):"Legacy history: 500 characters per employee; permanent register requires backend update.");
   d.querySelector("[data-work-add]").hidden=!admin||!loaded||!key;
   const search=d.querySelector("[data-work-search]").value.trim().toLowerCase(),filter=d.querySelector("[data-work-filter]").value,priority=d.querySelector("[data-work-priority-filter]").value;
-  hrWorkRows_=all.filter(row=>(filter==="all"||filter==="open"&&row.status!=="C"||filter==="overdue"&&row.status!=="C"&&row.days!==null&&row.days<0||row.status===filter)&&(!priority||row.priority===priority)&&(!search||[row.name,row.code,row.designation,row.subject,row.due].join(" ").toLowerCase().includes(search)));
+  const from=d.querySelector("[data-work-from]").value,to=d.querySelector("[data-work-to]").value;
+  const dateRange=Boolean(from||to);
+  hrWorkRows_=all.filter(row=>(filter==="all"||filter==="open"&&row.status!=="C"||filter==="overdue"&&row.status!=="C"&&row.days!==null&&row.days<0||row.status===filter)&&(!priority||row.priority===priority)&&(!dateRange||row.status==="C"&&row.completedOn&&(!from||row.completedOn>=from)&&(!to||row.completedOn<=to))&&(!search||[row.name,row.code,row.designation,row.subject,row.due,row.completedOn,row.completedBy].join(" ").toLowerCase().includes(search)));
+  hrWorkRows_.sort((a,b)=>a.status==="C"&&b.status==="C"?String(b.completedOn||"").localeCompare(String(a.completedOn||"")):Number(a.status==="C")-Number(b.status==="C"));
+  d.querySelector("[data-work-matches]").textContent=hrWorkRows_.length+" matching items"+(dateRange?" · Dated completed records only":"")+(hrPermanentHistoryTruncated_?" · Permanent register result limited to latest 5000":"");
+  d.querySelector("[data-work-export]").disabled=!hrWorkRows_.length;
   const target=d.querySelector("[data-work-results]");
   target.innerHTML=hrWorkRows_.length?hrWorkRows_.map((row,i)=>{
-    const labels=hrWorkLabels_(row),due=row.due?formatDate(row.due):"No due date",past=row.status!=="C"&&row.days!==null&&row.days<0;
-    return '<article class="hr-work-row"><div><small>'+escapeHtml(row.name+" · "+row.designation+" · "+row.strength)+'</small><strong>'+escapeHtml(row.subject)+'</strong><p>'+escapeHtml(labels.status+" · "+labels.priority+" priority")+'</p></div><div class="'+(past?"hr-work-past":"")+'">'+escapeHtml(due)+(past?" · Past due":"")+'</div><div class="hr-work-actions"><button type="button" data-work-profile="'+i+'"'+(!row.code?" disabled":"")+'>Profile</button>'+(admin&&row.code&&row.status!=="C"?'<button type="button" data-work-edit="'+i+'">Edit item</button><button type="button" data-work-archive="'+i+'">Complete</button>':"")+'</div></article>';
+    const labels=hrWorkLabels_(row),due=row.status==="C"?"Completed: "+(row.completedOn?formatDate(row.completedOn):"Date not recorded")+(row.due?" · Due "+formatDate(row.due):""):(row.due?formatDate(row.due):"No due date"),past=row.status!=="C"&&row.days!==null&&row.days<0;
+    return '<article class="hr-work-row"><div><small>'+escapeHtml(row.name+" · "+row.designation+" · "+row.strength)+'</small><strong>'+escapeHtml(row.subject)+'</strong><p>'+escapeHtml(labels.status+" · "+labels.priority+" priority"+(row.completedBy?" · "+row.completedBy:""))+'</p></div><div class="'+(past?"hr-work-past":"")+'">'+escapeHtml(due)+(past?" · Past due":"")+'</div><div class="hr-work-actions"><button type="button" data-work-profile="'+i+'"'+(!row.code?" disabled":"")+'>Profile</button>'+(admin&&row.code&&row.status!=="C"?'<button type="button" data-work-edit="'+i+'">Edit item</button><button type="button" data-work-archive="'+i+'">Complete</button>':"")+'</div></article>';
   }).join(""):'<p class="hr-work-empty">No matching work items in available records.</p>';
 }
 function hrWorkEdit_(row){
@@ -4362,6 +4370,7 @@ function hrWorkArchive_(row){
   const employee=state.employees.find(e=>String(e["Employee Code"]||"")===row.code&&row.code),key=pendingWorkColumnKey();
   if(!employee||row.key!==key||String(employee[key]||"")!==row.source){showToast("Record changed; reopen the workspace.",true);return;}
   const index=row.source.split(/\r?\n/).slice(0,row.index).filter(line=>line.trim()).length;
+  if(hrHistoryEnabled_()) { hrPermanentComplete_(row); return; }
   if(!hrWorkOpenEditor_(employee))return;
   openPendingWorkArchive();
   const checkbox=refs.pendingWorkItemList.querySelector('[data-pending-work-index="'+index+'"]');
@@ -4370,11 +4379,15 @@ function hrWorkArchive_(row){
 function hrWorkInit_(){
   const d=document.getElementById("hrWorkDialog"),launch=document.getElementById("hrWorkButton");if(!d||!launch)return;
   const form=d.querySelector("[data-work-form]");
-  launch.addEventListener("click",()=>{if(!state.token||refs.dashboardView.hidden)return;if(isMobileSidebarWidth())closeMobileSidebar();form.hidden=true;form.reset();hrWorkEditing_=null;d.querySelector("[data-work-search]").value="";d.querySelector("[data-work-filter]").value="open";d.querySelector("[data-work-priority-filter]").value="";if(!d.open)d.showModal();hrWorkRender_();});
+  launch.addEventListener("click",()=>{if(!state.token||refs.dashboardView.hidden)return;if(isMobileSidebarWidth())closeMobileSidebar();form.hidden=true;form.reset();hrWorkEditing_=null;d.querySelector("[data-work-search]").value="";d.querySelector("[data-work-filter]").value="open";d.querySelector("[data-work-priority-filter]").value="";d.querySelector("[data-work-from]").value="";d.querySelector("[data-work-to]").value="";if(!d.open)d.showModal();hrWorkRender_();if(hrHistoryEnabled_())hrPermanentHistoryLoad_();});
   d.addEventListener("close",()=>{hrWorkRows_=[];hrWorkEditing_=null;form.reset();form.hidden=true;form.querySelector("[data-work-employee]").textContent="";form.querySelector("[data-work-error]").textContent="";d.querySelector("[data-work-results]").textContent="";d.querySelector("[data-work-summary]").textContent="";d.querySelector("[data-work-status]").textContent="";});
   d.querySelector("[data-work-search]").addEventListener("input",hrWorkRender_);
   d.querySelector("[data-work-filter]").addEventListener("change",hrWorkRender_);
   d.querySelector("[data-work-priority-filter]").addEventListener("change",hrWorkRender_);
+  for(const selector of ["[data-work-from]","[data-work-to]"])d.querySelector(selector).addEventListener("change",()=>{d.querySelector("[data-work-filter]").value="C";hrWorkRender_();});
+  d.querySelector("[data-work-history]").addEventListener("click",()=>{d.querySelector("[data-work-filter]").value="C";hrWorkRender_();if(hrHistoryEnabled_())hrPermanentHistoryLoad_();});
+  d.querySelector("[data-work-refresh]").addEventListener("click",()=>hrPermanentHistoryLoad_());
+  d.querySelector("[data-work-export]").addEventListener("click",hrWorkExport_);
   form.addEventListener("submit",hrWorkDraft_);
   d.addEventListener("click",event=>{
     if(!state.token||refs.dashboardView.hidden)return;
@@ -4483,7 +4496,7 @@ function hrAdminReportSpec_(type){
     "admin-sensitive":{title:"Post classification & office tenure",headers:["Employee","Code","Designation","Strength status","Post classification","Office joining","Office tenure (not post tenure)"]},
     "admin-work":{title:"Open pending-work statement",headers:workHeaders},
     "admin-overdue":{title:"Past-due pending-work statement",headers:workHeaders},
-    "admin-completed":{title:"Recorded completed-work history",headers:workHeaders},
+    "admin-completed":{title:"Recorded completed-work history",headers:[...workHeaders,"Completed on","Completed by","Source"]},
     "admin-attention":{title:"Administrative attention statement",headers:attentionHeaders},
     "admin-record-check":{title:"Employee record verification statement",headers:attentionHeaders}
   };
@@ -4520,11 +4533,12 @@ function hrAdminReportGenerate_(){
     const pending=pendingWorkColumnKey(),history=completedWorkHistoryColumnKey();
     if(type==="admin-completed"&&!history)basis+=" Completed history column not configured.";
     if(type!=="admin-completed"&&!pending)basis+=" Pending Work column not configured.";
-    rows=hrWorkBuild_(employees,pending,history,today).filter(row=>type==="admin-completed"?row.status==="C":row.status!=="C"&&(type!=="admin-overdue"||row.days!==null&&row.days<0)).map(row=>{
+    rows=hrWorkBuild_(employees,pending,history,today).concat(type==="admin-completed"?hrPermanentHistoryRows_():[]).filter(row=>type==="admin-completed"?row.status==="C":row.status!=="C"&&(type!=="admin-overdue"||row.days!==null&&row.days<0)).map(row=>{
       const labels=hrWorkLabels_(row);
-      return {cells:[row.name,row.code,row.designation,row.subject,labels.status,labels.priority,row.due?formatDate(row.due):"Not set"]};
+      return {cells:[row.name,row.code,row.designation,row.subject,labels.status,labels.priority,row.due?formatDate(row.due):"Not set",...(type==="admin-completed"?[row.completedOn?formatDate(row.completedOn):"Not recorded",row.completedBy||"Not recorded",row.permanent?"Permanent register":"Legacy history"]:[])]};
     });
     basis+=" Existing work entries only; legacy entries may lack dates and priorities.";
+    if(type==="admin-completed"&&hrHistoryEnabled_())basis+=hrPermanentHistoryLoaded_?" Permanent register included"+(hrPermanentHistoryTruncated_?" (latest 5000 only).":"."):" Permanent register not loaded; open Pending Work Centre and Refresh history before generating a combined statement.";
   }else{
     const sources=hrAlertSources_,pending=pendingWorkColumnKey();
     const validSession=hrAlertSession_===state.token;
@@ -4616,6 +4630,7 @@ function hrIntegrityBuild_(employees,today){
   return rows.sort((a,b)=>Number(b.severity==="Duplicate")-Number(a.severity==="Duplicate")||a.name.localeCompare(b.name)||a.issue.localeCompare(b.issue));
 }
 function hrHealthReset_(){
+  hrPermanentHistoryReset_();
   hrDirectoryLoadSequence_++;
   if(refs.loadingOverlay)refs.loadingOverlay.hidden=true;
   clearTimeout(state.leftPanelCountsLoadTimer);state.leftPanelCountsLoadTimer=0;
@@ -4719,3 +4734,46 @@ function hrCompactInit_(){
   hrQuickFilterCount_();
 }
 document.addEventListener("DOMContentLoaded",hrCompactInit_);
+
+
+/* Permanent archive capability is advertised by the authenticated backend only. */
+let hrPermanentHistory_=[],hrPermanentHistoryLoaded_=false,hrPermanentHistoryTruncated_=false,hrPermanentHistoryBusy_=false,hrPermanentHistoryGeneration_=0;
+function hrHistoryEnabled_(){return Boolean(state.token&&state.role==="admin"&&state.workArchiveEnabled===true);}
+function hrPermanentHistoryReset_(){hrPermanentHistoryGeneration_++;hrPermanentHistory_=[];hrPermanentHistoryLoaded_=false;hrPermanentHistoryTruncated_=false;hrPermanentHistoryBusy_=false;state.workArchiveEnabled=false;}
+function hrPermanentHistoryRows_(){
+  if(!hrHistoryEnabled_())return [];
+  return hrPermanentHistory_.map(record=>({...hrWorkParse_(record.raw,true),status:"C",completedOn:record.completedOn||"",completedBy:record.completedBy||"",code:record.code||"",name:record.name||"",designation:record.designation||"",strength:"Archived snapshot",days:null,permanent:true}));
+}
+async function hrPermanentHistoryLoad_(){
+  const d=document.getElementById("hrWorkDialog");if(!d?.open||!hrHistoryEnabled_()||hrPermanentHistoryBusy_)return;
+  const token=state.token,generation=++hrPermanentHistoryGeneration_,button=d.querySelector("[data-work-refresh]");
+  hrPermanentHistoryBusy_=true;button.disabled=true;
+  try{
+    const response=await apiRequest("getWorkArchive",{});
+    if(token!==state.token||generation!==hrPermanentHistoryGeneration_)return;
+    if(!Array.isArray(response.records))throw Error("Invalid permanent archive response.");
+    hrPermanentHistory_=response.records;hrPermanentHistoryLoaded_=true;hrPermanentHistoryTruncated_=Boolean(response.truncated);
+    hrWorkRender_();
+    if(response.reviewCount)showToast(response.reviewCount+" archive operation(s) require administrator review. No records were removed by this refresh.",true);
+  }catch(error){if(token===state.token)showToast("Permanent history could not be refreshed: "+friendlyError(error),true);}
+  finally{if(generation===hrPermanentHistoryGeneration_){hrPermanentHistoryBusy_=false;button.disabled=false;}}
+}
+async function hrPermanentComplete_(row){
+  if(!hrHistoryEnabled_()||hrPermanentHistoryBusy_||state.inlineEditCode||refs.employeeDialog.open)return showToast("Finish the active edit or archive operation first.",true);
+  if(!confirm("Complete this work item and permanently retain its original text in the archive?\n\n"+row.subject))return;
+  const token=state.token,operationId=hrSecureRequestId_(),d=document.getElementById("hrWorkDialog");
+  hrPermanentHistoryBusy_=true;
+  try{
+    const response=await apiRequest("completeWorkArchive",{code:row.code,key:row.key,source:row.source,index:row.index,operationId});
+    if(token!==state.token)return;
+    if(!response.completed)throw Error("Completion was not confirmed. Refresh records before retrying.");
+    showToast("Completed work saved in permanent history.");
+    await loadEmployees(true);
+  }catch(error){if(token===state.token)showToast("Completion not confirmed: "+friendlyError(error)+". Refresh before retrying.",true);}
+  finally{if(token===state.token){hrPermanentHistoryBusy_=false;await hrPermanentHistoryLoad_();if(d?.open)hrWorkRender_();}}
+}
+function hrWorkExport_(){
+  const d=document.getElementById("hrWorkDialog");if(!state.token||!d?.open||refs.dashboardView.hidden||!hrWorkRows_.length)return;
+  const rows=[["Employee","Employee code","Designation","Subject","Status","Priority","Due date","Completed on","Completed by","Source"],...hrWorkRows_.map(row=>{const labels=hrWorkLabels_(row);return [row.name,row.code,row.designation,row.subject,labels.status,labels.priority,row.due||"",row.completedOn||"",row.completedBy||"",row.permanent?"Permanent register":"Employee master"];})];
+  downloadBlob(new Blob(["\ufeff"+rows.map(row=>row.map(hrAdminCsvSafe_).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),"HR_Work_History_"+isoToday()+".csv");
+}
