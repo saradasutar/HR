@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.7.2",
+    FRONTEND_VERSION: "1.7.3",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -468,6 +468,7 @@ function showDashboard() {
 }
 
 function showLogin() {
+  hrHealthReset_();
   hrAdminReportReset_();
   hrAlertReset_();
   hrWorkReset_();
@@ -510,7 +511,8 @@ async function loadEmployees(e, t = !0) {
       announce: Boolean(e)
     })
   } catch (e) {
-    if (t && "SESSION_EXPIRED" !== e.code) return refs.lastUpdated.textContent = "Retrying data…", await new Promise(e => setTimeout(e, 180)), loadEmployees(!0, !1);
+    if (["SESSION_CHANGED","SESSION_EXPIRED"].includes(e.code) || !state.token) return;
+    if (t) return refs.lastUpdated.textContent = "Retrying data…", await new Promise(e => setTimeout(e, 180)), loadEmployees(!0, !1);
     throw refs.lastUpdated.textContent = "Data load failed", showEmployeeLoadStatus("Employee data could not be loaded", `${friendlyError(e)}${e.code?` (Error: ${e.code})`:""}`, !0), showToast(friendlyError(e), !0), e
   } finally {
     hideLoading()
@@ -2435,7 +2437,7 @@ async function moveInlineSelectedWork() {
   } else refs.inlineWorkError.textContent = "The filtered row is no longer available. Close this window and choose Edit filtered row again."
 }
 async function saveInlineEmployee(e, t, r) {
-  if (!t) return;
+  if (!t || state.role !== "admin" || !state.token || refs.dashboardView.hidden || r?.disabled) return;
   const s = [...t.querySelectorAll("[data-inline-field]")],
     o = s.find(e => !e.checkValidity());
   if (o) return void o.reportValidity();
@@ -3535,7 +3537,9 @@ function updateStrengthDateState() {
   refs.fieldRelievingDate.disabled = !t, refs.fieldRelievingDate.required = t, t || (refs.fieldRelievingDate.value = ""), refs.relievingDateHint.textContent = t ? "Required for relieved, transferred or retired staff, including Other Office statuses" : "Not required for Present or Present Oth Off"
 }
 async function saveEmployee(e) {
-  if (e.preventDefault(), refs.employeeFormError.textContent = "", !refs.employeeForm.reportValidity()) return;
+  e.preventDefault();
+  if (state.role !== "admin" || !state.token || refs.dashboardView.hidden || refs.saveEmployeeButton.disabled) return;
+  if (refs.employeeFormError.textContent = "", !refs.employeeForm.reportValidity()) return;
   const t = {
     "Employee Name": refs.fieldEmployeeName.value.trim(),
     "Employee Code": refs.fieldEmployeeCode.value.trim(),
@@ -3676,13 +3680,20 @@ function exportFilteredCsv() {
   }), `ADG_HR_Employees_${isoToday()}.csv`), showToast(`Exported ${state.filtered.length} employee record(s).`)
 }
 async function createBackup() {
+  if (state.role !== "admin" || !state.token || refs.dashboardView.hidden || refs.backupButton.disabled) return;
+  const token = state.token;
+  refs.backupButton.disabled = true;
   showLoading("Creating a Drive backup…");
   try {
     const e = await apiRequest("createBackup", {});
-    showToast("Backup created in Google Drive."), e.fileUrl && confirm("Backup created successfully. Open it in Google Drive?") && window.open(e.fileUrl, "_blank", "noopener")
+    if (token !== state.token) return;
+    state.hrBackupAcknowledgedAt = Date.now();
+    showToast("Backup creation acknowledged by server.");
+    if (hrTrustedBackupUrl_(e.fileUrl) && confirm("Backup created successfully. Open it in Google Drive?")) window.open(e.fileUrl, "_blank", "noopener,noreferrer");
   } catch (e) {
     showToast(friendlyError(e), !0)
   } finally {
+    refs.backupButton.disabled = false;
     hideLoading()
   }
 }
@@ -3737,12 +3748,13 @@ async function changePassword(e) {
 }
 
 function apiRequest(e, t, r = !0) {
-  const alertTicket = hrAlertTicket_(e, r ? state.token : "");
+  const requestToken = r ? state.token : "";
+  const alertTicket = hrAlertTicket_(e, requestToken);
   return new Promise((s, o) => {
     if (!isApiConfigured()) return void o(Object.assign(new Error("Google Apps Script URL is not configured."), {
       code: "NOT_CONFIGURED"
     }));
-    const i = `${Date.now()}_${Math.random().toString(36).slice(2)}`,
+    const i = hrSecureRequestId_(),
       n = document.createElement("iframe");
     n.name = `hr_api_${i}`, n.title = "HR API response", n.style.display = "none";
     const a = document.createElement("form");
@@ -3751,7 +3763,7 @@ function apiRequest(e, t, r = !0) {
     l.type = "hidden", l.name = "payload", l.value = JSON.stringify({
       action: e,
       data: t || {},
-      token: r ? state.token : "",
+      token: requestToken,
       requestId: i,
       origin: location.origin
     }), a.appendChild(l);
@@ -3760,13 +3772,15 @@ function apiRequest(e, t, r = !0) {
         window.removeEventListener("message", m), a.remove(), setTimeout(() => n.remove(), 0)
       },
       u = setTimeout(() => {
-        d || (d = !0, c(), o(Object.assign(new Error("The backend took too long to respond."), {
-          code: "TIMEOUT"
+        d || (d = !0, c(), o(Object.assign(new Error(r && requestToken !== state.token ? "Session changed; request discarded." : "The backend took too long to respond."), {
+          code: r && requestToken !== state.token ? "SESSION_CHANGED" : "TIMEOUT"
         })))
       }, CONFIG.REQUEST_TIMEOUT_MS),
       m = e => {
-        if (e.data && e.data.channel === CONFIG.CHANNEL && e.data.requestId === i && !d)
-          if (d = !0, clearTimeout(u), c(), e.data.ok) {
+        if (e.data && e.data.channel === CONFIG.CHANNEL && e.data.requestId === i && !d && hrTrustedApiMessage_(e, n.contentWindow))
+          if (d = !0, clearTimeout(u), c(), r && requestToken !== state.token) {
+            o(Object.assign(new Error("Session changed; response discarded."), {code:"SESSION_CHANGED"}));
+          } else if (e.data.ok) {
             const payload = e.data.data || {};
             try { hrAlertAccept_(alertTicket, payload); } catch (_) { /* Alerts must never interrupt existing API operations. */ }
             s(payload);
@@ -3775,7 +3789,8 @@ function apiRequest(e, t, r = !0) {
             const t = Object.assign(new Error(e.data.message || "Request failed."), {
               code: e.data.code || "API_ERROR"
             });
-            r && "SESSION_EXPIRED" === t.code && state.token && window.setTimeout(() => {
+            r && "SESSION_EXPIRED" === t.code && state.token && requestToken === state.token && window.setTimeout(() => {
+              if (requestToken !== state.token) return;
               clearSession(), state.employees = [], state.filtered = [], state.stickyNotes = [], state.namedFilterViews = [], showLogin(), refs.loginError.textContent = "Your session expired. Please sign in again."
             }, 0), o(t)
           }
@@ -4521,3 +4536,103 @@ function hrAdminReportInit_(){
   if(form)form.addEventListener("reset",()=>{if(search)search.value="";});
 }
 document.addEventListener("DOMContentLoaded",hrAdminReportInit_);
+
+
+/* Security and data health safeguards. Backend permissions remain authoritative. */
+function hrSecureRequestId_(){
+  if(globalThis.crypto?.randomUUID)return globalThis.crypto.randomUUID();
+  if(globalThis.crypto?.getRandomValues){
+    const bytes=new Uint8Array(16);globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+  }
+  throw Object.assign(new Error("A secure browser context is required."),{code:"SECURE_CONTEXT_REQUIRED"});
+}
+function hrTrustedApiOrigin_(origin){
+  try{
+    const url=new URL(origin),host=url.hostname;
+    return url.protocol==="https:"&&!url.port&&!url.username&&!url.password&&url.origin===origin&&
+      (host==="script.google.com"||host==="script.googleusercontent.com"||host.endsWith("-script.googleusercontent.com")||host.endsWith(".script.googleusercontent.com"));
+  }catch(_){return false;}
+}
+function hrTrustedApiMessage_(event,frame){
+  if(!frame||!event.source||!hrTrustedApiOrigin_(event.origin))return false;
+  // Apps Script HtmlService can post from a nested sandbox iframe. Cross-origin
+  // WindowProxy.parent is accessible; require the sender to belong to our request frame.
+  try{
+    let source=event.source;
+    for(let depth=0;source&&depth<12;depth++){
+      if(source===frame)return true;
+      const parent=source.parent;
+      if(!parent||parent===source)return false;
+      source=parent;
+    }
+  }catch(_){return false;}
+  return false;
+}
+function hrTrustedBackupUrl_(value){
+  try{const url=new URL(value);return url.protocol==="https:"&&!url.port&&!url.username&&!url.password&&["drive.google.com","docs.google.com"].includes(url.hostname);}catch(_){return false;}
+}
+function hrIntegrityBuild_(employees,today){
+  const rows=[],seen=new Map();
+  const add=(severity,code,name,issue)=>rows.push({severity,code,name,issue});
+  for(const employee of employees){
+    const code=String(employee["Employee Code"]||"").trim(),name=String(employee["Employee Name"]||"Not recorded");
+    if(!code)add("Review",code,name,"Employee code missing");
+    else {const key=code.toLowerCase();seen.set(key,(seen.get(key)||[]).concat({code,name}));}
+    if(!String(employee["Employee Name"]||"").trim())add("Review",code,name,"Employee name missing");
+    if(!String(employee.Designation||"").trim())add("Review",code,name,"Designation missing");
+    const status=strengthStatus(employee);
+    if(status==="Not set"||!STRENGTH_STATUSES.includes(status))add("Review",code,name,"Strength status missing or unrecognised");
+    const fields=[["Birth",employee.DoB],["Government joining",employee["DoJ Govt"]],["Office joining",employee["DoJ in Current Office"]||employee["DoJ in ADG"]],["Retirement",employee.DoR],["Relieving",employee["Relieving Date"]]];
+    const dates=fields.map(([label,value])=>{const d=hrProfileDate_(value);if(String(value||"").trim()&&!d)add("Review",code,name,label+" date invalid");return d;});
+    const [birth,joining,office,retirement,relieving]=dates;
+    if(birth&&joining&&joining<birth)add("Review",code,name,"Government joining precedes birth");
+    if(joining&&office&&office<joining)add("Review",code,name,"Office joining precedes Government joining");
+    if(office&&relieving&&relieving<office)add("Review",code,name,"Relieving precedes office joining");
+    if(joining&&retirement&&retirement<joining)add("Review",code,name,"Retirement precedes Government joining");
+    if(today&&isPresentStrengthStatus(status)){
+      if(retirement&&retirement<today)add("Review",code,name,"Present status with retirement date in past");
+      if(!retirement)add("Review",code,name,"Present status without valid retirement date");
+      if(office&&office>today)add("Review",code,name,"Present status with future office joining date");
+    }
+  }
+  for(const group of seen.values())if(group.length>1)for(const e of group)add("Duplicate",e.code,e.name,"Employee code repeated (case-insensitive check)");
+  return rows.sort((a,b)=>Number(b.severity==="Duplicate")-Number(a.severity==="Duplicate")||a.name.localeCompare(b.name)||a.issue.localeCompare(b.issue));
+}
+function hrHealthReset_(){
+  clearTimeout(state.leftPanelCountsLoadTimer);state.leftPanelCountsLoadTimer=0;
+  state.hrBackupAcknowledgedAt=0;
+  state.diaryEntries=[];state.fileRecords=[];state.employees=[];state.filtered=[];state.stickyNotes=[];state.namedFilterViews=[];
+  state.employeeSearchIndex=new WeakMap();
+  document.body.classList.remove("printing-report","printing-diary");
+  const health=document.getElementById("hrHealthDialog");
+  if(health){health.querySelector("[data-health-results]").textContent="";health.querySelector("[data-health-summary]").textContent="";health.querySelector("[data-health-meta]").textContent="";health.querySelector("[data-health-search]").value="";}
+  for(const d of document.querySelectorAll("dialog[open]"))d.close();
+  for(const id of ["tableBody","diaryEntryList","sidebarQuickDiaryList","stickyActiveList","stickyCompletedList","fileRegisterTableBody"]){
+    const el=document.getElementById(id);if(el)el.textContent="";
+  }
+  if(refs.employeeForm)refs.employeeForm.reset();
+  if(refs.customEmployeeFields)refs.customEmployeeFields.textContent="";
+  if(refs.diaryEntryForm)refs.diaryEntryForm.reset();
+  if(refs.stickyNoteForm)refs.stickyNoteForm.reset();
+}
+function hrHealthRender_(){
+  const d=document.getElementById("hrHealthDialog");
+  if(!d?.open||state.role!=="admin"||!state.token||refs.dashboardView.hidden)return;
+  const loaded=Boolean(state.attentionEmployeeLoadedAt),records=loaded?state.employees:[],rows=hrIntegrityBuild_(records,hrProfileDate_(isoToday()));
+  const search=d.querySelector("[data-health-search]").value.trim().toLowerCase();
+  const matches=rows.filter(row=>!search||[row.code,row.name,row.issue,row.severity].join(" ").toLowerCase().includes(search));
+  d.querySelector("[data-health-summary]").textContent=loaded?records.length+" employee records • "+rows.length+" review flags • "+rows.filter(row=>row.severity==="Duplicate").length+" duplicate-code flags":"Employee directory not loaded; use dashboard Refresh.";
+  d.querySelector("[data-health-meta]").textContent="Frontend v"+CONFIG.FRONTEND_VERSION+" • Backend "+(state.backendVersion?"v"+state.backendVersion:"not verified")+" • "+(state.hrBackupAcknowledgedAt?"Backup acknowledged this session: "+new Date(state.hrBackupAcknowledgedAt).toLocaleString("en-IN"):"No backup acknowledgement recorded this session")+". This check does not verify backup contents or restore capability.";
+  d.querySelector("[data-health-results]").innerHTML=matches.length?'<table><thead><tr><th>Check</th><th>Employee</th><th>Code</th><th>Review flag</th></tr></thead><tbody>'+matches.map(row=>'<tr><td>'+escapeHtml(row.severity)+'</td><td>'+escapeHtml(row.name)+'</td><td>'+escapeHtml(row.code)+'</td><td>'+escapeHtml(row.issue)+'</td></tr>').join("")+'</tbody></table>':'<p>'+escapeHtml(loaded?"No matching review flags in loaded data.":"Data unavailable.")+'</p>';
+}
+function hrHealthInit_(){
+  const d=document.getElementById("hrHealthDialog"),button=document.getElementById("hrHealthButton");
+  if(!d||!button)return;
+  button.addEventListener("click",()=>{if(state.role!=="admin"||!state.token||refs.dashboardView.hidden)return;if(isMobileSidebarWidth())closeMobileSidebar();d.querySelector("[data-health-search]").value="";if(!d.open)d.showModal();hrHealthRender_();});
+  d.querySelector("[data-health-search]").addEventListener("input",hrHealthRender_);
+  d.querySelector("[data-health-refresh]").addEventListener("click",async()=>{const token=state.token;if(state.role!=="admin"||!token)return;const b=d.querySelector("[data-health-refresh]");b.disabled=true;try{await loadEmployees(true);if(token===state.token)hrHealthRender_();}catch(e){if(token===state.token)d.querySelector("[data-health-summary]").textContent="Refresh failed; previous data may be stale. "+friendlyError(e);}finally{b.disabled=false;}});
+  d.querySelector("[data-health-backup]").addEventListener("click",async()=>{const token=state.token;if(state.role!=="admin"||!token)return;const b=d.querySelector("[data-health-backup]");b.disabled=true;try{await createBackup();if(token===state.token)hrHealthRender_();}finally{b.disabled=false;}});
+  d.addEventListener("close",()=>{d.querySelector("[data-health-results]").textContent="";d.querySelector("[data-health-summary]").textContent="";d.querySelector("[data-health-meta]").textContent="";d.querySelector("[data-health-search]").value="";});
+}
+document.addEventListener("DOMContentLoaded",hrHealthInit_);
