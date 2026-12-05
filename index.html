@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261105-followup-only-monthly" as="script">
+  <link rel="preload" href="app.js?v=20261205-workspace-2" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -26,6 +26,54 @@
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight:has(input:checked),
 .sidebar-quick-diary-category .hr-monthly-highlight:has(input:checked){
  background:#ffebbc!important;border-color:#ce9d34!important;
+}
+</style>
+
+<style id="hr-workspace-v2">
+/* Isolated workspace overrides: existing forms, reports, data and authorization are unchanged. */
+@media screen {
+#dashboardView [hidden]{display:none!important}
+#dashboardView .topbar-main{padding:9px 12px!important;gap:8px!important}
+#dashboardView .topbar-heading strong{font-size:16px!important;line-height:1.25!important}
+#dashboardView .topbar-heading>span{font-size:11px!important}
+#dashboardView .topbar-actions,#dashboardView .topbar-work-actions{gap:5px!important}
+#dashboardView .topbar-actions button{min-height:33px!important;padding:5px 9px!important;font-size:12px!important;box-shadow:none!important}
+#dashboardView .dashboard-main{min-width:0}
+#dashboardView .page-shell{padding-top:8px!important}
+#dashboardView .panel-heading{padding:10px 12px 8px!important;gap:8px!important}
+#dashboardView .panel-heading-top{gap:4px!important}
+#dashboardView .panel-heading-title h2{font-size:17px!important}
+#dashboardView .feature-version{font-size:10px!important;font-weight:600!important}
+#dashboardView .panel-actions{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;min-width:0}
+#dashboardView .panel-actions button:not([hidden]),#dashboardView .hr-directory-tools>summary{min-height:34px!important;height:auto!important;width:auto!important;max-width:100%!important;flex:0 1 auto!important;padding:6px 10px!important;box-shadow:none!important;border-radius:7px!important;font-size:12px!important;line-height:1.2!important;white-space:normal!important}
+#dashboardView .panel-actions .action-card-label{display:inline!important}
+#dashboardView .panel-actions .action-card-label span{display:inline!important}
+#dashboardView .hr-directory-tools{position:relative;flex:0 0 auto;max-width:100%}
+#dashboardView .hr-directory-tools>summary{display:flex;align-items:center;gap:6px;cursor:pointer;background:#edf5f6;color:#124451;border:1px solid #b7d0d6;font-weight:700;list-style:none}
+#dashboardView .hr-directory-tools>summary::-webkit-details-marker,#dashboardView .hr-quick-diary-fold>summary::-webkit-details-marker{display:none}
+#dashboardView .hr-directory-tools[open]{flex:1 1 100%}
+#dashboardView .hr-directory-tools[open]>summary{width:max-content}
+#dashboardView .hr-directory-tools-body{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 0 2px}
+#dashboardView .hr-quick-diary-fold{margin-top:6px;min-width:0;max-width:100%}
+#dashboardView .hr-quick-diary-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:9px 10px;cursor:pointer;color:inherit;border:1px solid #7ca5b56b;border-radius:7px;list-style:none;font-size:12px;font-weight:700}
+#dashboardView .hr-quick-diary-fold[open]>summary span{transform:rotate(45deg)}
+#dashboardView .dashboard-sidebar.collapsed .hr-quick-diary-fold{display:none}
+#dashboardView .hr-mobile-shortcuts{display:none}
+#dashboardView :is(button,summary):focus-visible{outline:2px solid #0d9488!important;outline-offset:2px}
+@media(min-width:901px){
+#dashboardView .dashboard-sidebar:not(.collapsed){width:244px!important;min-width:244px!important;max-width:244px!important;flex-basis:244px!important}
+#dashboardView .dashboard-sidebar .sidebar-quick-diary-category{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+#dashboardView .dashboard-sidebar .sidebar-quick-diary-category>label:not(.hr-followup-due){font-size:11px!important;justify-content:flex-start!important;padding:5px!important}
+}
+@media(max-width:900px){
+#dashboardView .hr-mobile-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0 0 8px}
+#dashboardView .hr-mobile-shortcuts button{min-width:0;min-height:40px;padding:5px 2px;border:1px solid #c5d9df;border-radius:7px;background:#fff;color:#174b5d;font-weight:700;font-size:11px;overflow-wrap:anywhere}
+#dashboardView .topbar-main{padding:8px!important}
+#dashboardView .topbar-heading strong{font-size:15px!important}
+#dashboardView .panel-heading{padding:8px!important}
+#dashboardView .panel-actions button:not([hidden]),#dashboardView .hr-directory-tools>summary{min-height:40px!important}
+#dashboardView .panel-actions .action-card-label span+span:before{content:" "}
+}
 }
 </style>
 </head>
@@ -78,7 +126,7 @@
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.6.59</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.6.96</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -88,13 +136,19 @@
 
   <div id="dashboardView" class="dashboard-view" hidden>
     <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
-    <nav id="dashboardSidebar" class="dashboard-sidebar">
+    <nav id="dashboardSidebar" class="dashboard-sidebar" aria-label="HR workspace navigation">
       <div class="sidebar-brand"><span class="sidebar-brand-icon">HR</span><span class="sidebar-brand-text">Command Centre</span></div>
       <button id="sidebarHomeButton" class="sidebar-nav-item is-home" type="button"><span class="sidebar-nav-icon" aria-hidden="true">🏠</span><span class="sidebar-nav-label">Employee Directory</span></button>
       <p class="sidebar-section-label">Quick access</p>
       <button id="stickyNotesButton" class="sidebar-nav-item sticky-launch-btn" type="button" aria-haspopup="dialog" title="Target / Reminder"><span class="sidebar-nav-icon" aria-hidden="true">📌</span><span class="sidebar-nav-label">Target / Reminder</span><b id="stickyActiveCount">0</b></button>
       <button id="workDiaryButton" class="sidebar-nav-item diary-launch-btn" type="button" aria-haspopup="dialog" title="Work Diary — search, calendar, print"><span class="sidebar-nav-icon" aria-hidden="true">📔</span><span class="sidebar-nav-label">Work Diary</span><b id="workDiaryCount">0</b></button>
-      <div class="sidebar-quick-diary">
+      <button id="fileRegisterButton" class="sidebar-nav-item file-register-launch-btn" type="button" aria-haspopup="dialog" title="File Register"><span class="sidebar-nav-icon" aria-hidden="true">📁</span><span class="sidebar-nav-label">File Register</span><b id="fileRegisterCount">0</b></button>
+      <p class="sidebar-section-label">Service &amp; reports</p>
+      <button class="sidebar-nav-item hr-workspace-shortcut" type="button" data-hr-shortcut="fr56Open" title="FR 56(j) Register"><span class="sidebar-nav-icon" aria-hidden="true">▣</span><span class="sidebar-nav-label">FR 56(j) Register</span></button>
+      <button class="sidebar-nav-item hr-workspace-shortcut" type="button" data-hr-shortcut="reportsButton" title="Reports &amp; Print"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Reports &amp; Print</span></button>
+      <details class="hr-quick-diary-fold">
+        <summary title="Expand quick diary">Quick Diary <span aria-hidden="true">+</span></summary>
+        <div class="sidebar-quick-diary">
         <p class="sidebar-section-label">Quick Diary</p>
         <form id="sidebarQuickDiaryForm" class="sidebar-quick-diary-form">
           <textarea id="sidebarQuickDiaryInput" maxlength="500" rows="3" placeholder="Write today's entry… (Ctrl+Enter to save)" required></textarea>
@@ -106,8 +160,9 @@
         <div id="sidebarQuickDiaryList" class="sidebar-quick-diary-list"></div>
         <p id="sidebarQuickDiaryEmpty" class="sticky-empty" hidden>No entries yet.</p>
         <button id="sidebarQuickDiaryOpenFull" class="sidebar-quick-diary-openfull" type="button">Open full diary →</button>
-      </div>
-      <button id="fileRegisterButton" class="sidebar-nav-item file-register-launch-btn" type="button" aria-haspopup="dialog" title="File Register"><span class="sidebar-nav-icon" aria-hidden="true">📁</span><span class="sidebar-nav-label">File Register</span><b id="fileRegisterCount">0</b></button>
+        </div>
+      </details>
+
     </nav>
     <div id="dashboardMain" class="dashboard-main">
     <header class="topbar">
@@ -116,7 +171,7 @@
           <button id="sidebarToggle" class="sidebar-toggle" type="button" aria-label="Toggle sidebar" aria-expanded="true"><span aria-hidden="true">☰</span></button>
           <div class="compact-mark">HR</div>
           <div class="topbar-heading">
-            <strong>HR Command Centre <span class="topbar-divider" aria-hidden="true">·</span> <span class="topbar-overview-title">Workforce and post sensitivity at a glance</span></strong>
+            <strong>HR &amp; Administration</strong>
             <span>O/o ADG(B), CPWD Bengaluru</span>
           </div>
         </div>
@@ -130,7 +185,7 @@
           </div>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.6.59</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.6.96</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -163,38 +218,56 @@
     </header>
 
     <main class="page-shell">
+      <nav class="hr-mobile-shortcuts" aria-label="Quick navigation">
+        <button type="button" data-hr-shortcut="sidebarHomeButton">Employees</button>
+        <button type="button" data-hr-shortcut="workDiaryButton">Diary</button>
+        <button type="button" data-hr-shortcut="stickyNotesButton">Reminders</button>
+        <button type="button" data-hr-shortcut="reportsButton">Reports</button>
+      </nav>
       <section class="data-panel">
         <div class="panel-heading">
           <div class="panel-heading-top">
-            <div class="panel-heading-title"><h2>Employee directory <span class="feature-version">v1.6.59 · Resizable wrapped columns</span></h2><p id="resultSummary">0 records · Click a row for a compact four-column employee profile</p></div>
+            <div class="panel-heading-title"><h2>Employee directory <span class="feature-version">Workspace 2.0</span></h2><p id="resultSummary">0 records · Click a row for a compact four-column employee profile</p></div>
           </div>
           <div class="panel-actions">
             <input id="csvFileInput" type="file" accept=".csv,text/csv" hidden>
             <input id="replaceCsvFileInput" type="file" accept=".csv,text/csv" hidden>
-            <button id="printFilteredButton" class="soft-btn print-filter-btn" type="button"><span class="action-card-label"><span>Print</span><span>filtered list</span></span></button>
-            <button id="chooseColumnsButton" class="soft-btn column-view-btn" type="button" title="Choose and arrange dashboard columns. Your selection is saved automatically on this device."><span class="action-card-label"><span>Choose</span><span>columns</span></span></button>
-            <button id="resetColumnWidthsButton" class="soft-btn column-width-reset-btn" type="button" title="Restore the original dashboard column widths" disabled><span class="action-card-label"><span>Reset</span><span>widths</span></span></button>
-            <button id="chooseFiltersButton" class="soft-btn filter-view-btn" type="button" title="Filter employees and select visible columns, then save this combination as a named view for everyone signed in."><span class="action-card-label"><span>Filter</span><span>dashboard</span></span></button>
+            <button id="printFilteredButton" class="soft-btn print-filter-btn" type="button">Print</button>
+            <button id="chooseColumnsButton" class="soft-btn column-view-btn" type="button" title="Choose and arrange dashboard columns. Your selection is saved automatically on this device.">Columns</button>
+
+            <button id="chooseFiltersButton" class="soft-btn filter-view-btn" type="button" title="Filter employees and select visible columns, then save this combination as a named view for everyone signed in.">Filters</button>
             <button id="savedViewsButton" class="soft-btn saved-views-btn" type="button" title="Open, print or delete named filter views — shared with every signed-in user, on any device."><span class="action-card-label"><span>Saved</span><span>views · 0</span></span></button>
+
+
+
+
+            <button id="directEditToggle" class="soft-btn direct-edit-btn admin-only" type="button" aria-pressed="false" title="Edit employee data directly inside the table">Edit rows</button>
+            <button id="saveHeadersButton" class="soft-btn header-save-btn admin-only" type="button" hidden>Save headers</button>
+            <button id="resetHeadersButton" class="soft-btn header-reset-btn admin-only" type="button" hidden>Reset headers</button>
+
+
+
+            <details id="hrDirectoryTools" class="hr-directory-tools">
+              <summary>More tools <span aria-hidden="true">▾</span></summary>
+              <div class="hr-directory-tools-body" role="group" aria-label="Additional directory tools">
+            <button id="resetColumnWidthsButton" class="soft-btn column-width-reset-btn" type="button" title="Restore the original dashboard column widths" disabled><span class="action-card-label"><span>Reset</span><span>widths</span></span></button>
             <button id="saveOrderButton" class="soft-btn save-order-btn admin-only" type="button" title="Save the current filter and employee order on this device" hidden>Save order</button>
             <button id="resetOrderButton" class="soft-btn reset-order-btn admin-only" type="button" title="Remove the saved order for this filter" hidden>Reset order</button>
             <button id="manageColumnsButton" class="soft-btn column-manager-btn admin-only" type="button" title="Add or delete administrator-created employee columns">Manage columns</button>
             <button id="editHeadersButton" class="soft-btn header-edit-btn admin-only" type="button" aria-pressed="false" title="Rename the visible dashboard column headings">Edit headers</button>
-            <button id="directEditToggle" class="soft-btn direct-edit-btn admin-only" type="button" aria-pressed="false" title="Edit employee data directly inside the table">Edit rows</button>
-            <button id="saveHeadersButton" class="soft-btn header-save-btn admin-only" type="button" hidden>Save headers</button>
-            <button id="resetHeadersButton" class="soft-btn header-reset-btn admin-only" type="button" hidden>Reset headers</button>
             <button id="importButton" class="soft-btn admin-only" type="button">Import CSV</button>
             <button id="replaceAllButton" class="soft-btn danger-soft-btn admin-only" type="button" title="Back up the current list, delete it, and load only the selected CSV">Replace all data</button>
             <button id="exportButton" class="soft-btn" type="button">Export CSV</button>
+              </div>
+            </details>
           </div>
         </div>
-
 
         <div class="toolbar">
           <label class="search-box" for="globalSearch">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
             <input id="globalSearch" type="search" placeholder="Search name, code, designation, address, mobile, email…">
-            <kbd>⌘ K</kbd>
+            <kbd>Ctrl / ⌘ K</kbd>
           </label>
           <select id="groupFilter" aria-label="Filter by group"><option value="">All groups</option></select>
           <select id="categoryFilter" aria-label="Filter by category"><option value="">All categories</option></select>
@@ -692,6 +765,19 @@
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="app.js?v=20261105-followup-only-monthly"></script>
+  <script src="app.js?v=20261205-workspace-2"></script>
+  <script>
+  // Delegate shortcuts to the already authorized controls. No new data access.
+  document.addEventListener('click', function(event) {
+    const shortcut = event.target.closest('[data-hr-shortcut]');
+    if (!shortcut || document.getElementById('dashboardView').hidden) return;
+    const target = document.getElementById(shortcut.dataset.hrShortcut);
+    if (!target || target.hidden || target.disabled) return;
+    if (window.innerWidth < 900 && document.getElementById('dashboardSidebar').classList.contains('mobile-open')) {
+      document.getElementById('sidebarBackdrop').click();
+    }
+    target.click();
+  });
+  </script>
 </body>
 </html>
