@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.6.97",
+    FRONTEND_VERSION: "1.6.98",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -468,6 +468,7 @@ function showDashboard() {
 }
 
 function showLogin() {
+  hrAttentionReset_();
   if (refs.employeeDetailsDialog && refs.employeeDetailsDialog.open) refs.employeeDetailsDialog.close();
   if (refs.employeeDetailsContent) refs.employeeDetailsContent.textContent = "";
   if (refs.detailsEmployeeName) refs.detailsEmployeeName.textContent = "Employee details";
@@ -516,7 +517,7 @@ function applyEmployeePayload(e, t = {}) {
   if (!Array.isArray(e && e.employees)) throw Object.assign(new Error("The backend response did not contain an employee list."), {
     code: "INVALID_RESPONSE"
   });
-  state.employees = e.employees, state.columns = Array.isArray(e.columns) && e.columns.length ? e.columns.map(String) : CORE_COLUMNS.slice(), state.customColumns = Array.isArray(e.customColumns) ? e.customColumns.filter(e => e && e.key).map(e => ({
+  state.attentionEmployeeLoadedAt = Date.now(), state.employees = e.employees, state.columns = Array.isArray(e.columns) && e.columns.length ? e.columns.map(String) : CORE_COLUMNS.slice(), state.customColumns = Array.isArray(e.customColumns) ? e.customColumns.filter(e => e && e.key).map(e => ({
     key: String(e.key),
     label: String(e.label || e.key)
   })) : [], state.backendVersion = String(e.version || state.backendVersion || "").trim(), applySessionTimeoutResponse(e), cacheBackendVersion(state.backendVersion), renderVersionLabels(), state.columnLabels = Object.assign({}, DEFAULT_COLUMN_LABELS, e.columnLabels || {}), state.headerLabelsDirty = !1, state.page = 1, rebuildEmployeeSearchIndex(), syncDashboardColumnPreference(), populateFilters(), restoreDashboardFilterPreference(), populateFieldFilterColumns(), applyFilters(), refs.lastUpdated.textContent = "Updated " + new Intl.DateTimeFormat("en-IN", {
@@ -3945,3 +3946,129 @@ function handleKeyboardShortcut(e) {
   !e.metaKey && !e.ctrlKey || "k" !== e.key.toLowerCase() || refs.dashboardView.hidden || (e.preventDefault(), refs.globalSearch.focus())
 }
 document.addEventListener("DOMContentLoaded", init);
+/* Administrative Attention Centre: existing data only, no new write actions or scheduled calls. */
+let hrAttentionGeneration_ = 0;
+let hrAttentionRows_ = [];
+let hrAttentionCategory_ = "all";
+function hrAttentionReset_() {
+  hrAttentionGeneration_++;
+  hrAttentionRows_ = [];
+  hrAttentionCategory_ = "all";
+  state.attentionEmployeeLoadedAt = 0;
+  const dialog = document.getElementById("hrAttentionDialog");
+  if (dialog) {
+    if (dialog.open) dialog.close();
+    dialog.querySelector("[data-attention-results]").textContent = "";
+    dialog.querySelector("[data-attention-cards]").textContent = "";
+    dialog.querySelector("[data-attention-status]").textContent = "";
+  }
+}
+function hrAttentionDays_(value, today) {
+  const date = hrProfileDate_(value);
+  if (!date || !today) return null;
+  return Math.round((Date.UTC(date.getFullYear(),date.getMonth(),date.getDate()) - Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))/86400000);
+}
+function hrAttentionBuild_(employees, notes, diary, pendingKey, today) {
+  const rows=[];
+  const add=(category,title,detail,days,source,code="",due="")=>rows.push({category,title:String(title||"Untitled"),detail:String(detail||""),days,source,code,due});
+  for(const employee of employees) {
+    const name=employee["Employee Name"]||"Employee name not recorded", code=String(employee["Employee Code"]||"");
+    const status=strengthStatus(employee), present=isPresentStrengthStatus(status);
+    if(present) {
+      const days=hrAttentionDays_(employee.DoR,today);
+      if(days!==null && days<=365) add(days<0?"verify":"retirement",name,days<0?"Recorded retirement date passed; verify strength status":employee.Designation||"Retirement planning",days,"employee",code,toIsoDate(employee.DoR));
+      const missing=[];
+      for(const field of ["Employee Name","Employee Code","Designation","Grp","DoB","DoR","DoJ Govt","DoJ in Current Office","Post Sensitivity"]) {
+        const value=field==="DoJ in Current Office"?(employee[field]||employee["DoJ in ADG"]):employee[field];
+        if(["DoB","DoR","DoJ Govt","DoJ in Current Office"].includes(field)?!hrProfileDate_(value):!String(value||"").trim()||(field==="Post Sensitivity"&&!SENSITIVITY_VALUES.includes(String(value).trim()))) missing.push(detailLabel(field));
+      }
+      if(missing.length) add("verify",name,"Check: "+missing.join(", "),null,"employee",code);
+    } else if(status==="Not set") add("verify",name,"Strength status not recorded",null,"employee",code);
+    if(pendingKey) {
+      const count=pendingWorkItems(employee[pendingKey]).length;
+      if(count) add("pending",name,count+" recorded pending work line"+(count===1?"":"s"),null,"employee",code);
+    }
+  }
+  for(const note of notes) {
+    if(String(note.status||"").toLowerCase()==="completed") continue;
+    const days=hrAttentionDays_(note.dueDate,today);
+    add("reminder",note.title,note.type||"Active reminder",days,"reminder","",days===null?"":toIsoDate(note.dueDate));
+  }
+  for(const entry of diary) {
+    if(!hrDiaryMatchesCategory_(entry,"Follow-up")) continue;
+    const due=hrDiaryDueFromTags_(entry.tags),days=hrAttentionDays_(due,today);
+    add("followup",entry.title,"Still marked for follow-up; review completion",days,"diary","",days===null?"":due);
+  }
+  return rows.sort((a,b)=>(a.days===null?Infinity:a.days)-(b.days===null?Infinity:b.days)||a.title.localeCompare(b.title));
+}
+function hrAttentionRender_() {
+  const dialog=document.getElementById("hrAttentionDialog");
+  if(!dialog||!dialog.open||!state.token||refs.dashboardView.hidden)return;
+  const cats=[["all","All items"],["retirement","Retirements ≤ 1 year"],["pending","Employees with pending work"],["reminder","Active reminders"],["followup","Marked follow-ups"],["verify","Record checks"]];
+  const overdue=hrAttentionRows_.filter(row=>["reminder","followup"].includes(row.category)&&row.days!==null&&row.days<0).length;
+  const next30=hrAttentionRows_.filter(row=>row.days!==null&&row.days>=0&&row.days<=30&&row.category!=="verify").length;
+  const cards=[["overdue","Past due / review",overdue],["next30","Due within 30 days",next30],...cats.slice(1).map(([key,label])=>[key,label,hrAttentionRows_.filter(row=>row.category===key).length])];
+  dialog.querySelector("[data-attention-cards]").innerHTML=cards.map(([key,label,count])=>'<button type="button" data-attention-filter="'+key+'" aria-pressed="'+(hrAttentionCategory_===key)+'"><span>'+escapeHtml(label)+'</span><strong>'+count+'</strong></button>').join("");
+  const select=dialog.querySelector("[data-attention-select]");select.value=hrAttentionCategory_;
+  const filtered=hrAttentionRows_.map((row,index)=>({row,index})).filter(({row})=>hrAttentionCategory_==="all"||hrAttentionCategory_==="overdue"&&["reminder","followup"].includes(row.category)&&row.days!==null&&row.days<0||hrAttentionCategory_==="next30"&&row.category!=="verify"&&row.days!==null&&row.days>=0&&row.days<=30||row.category===hrAttentionCategory_);
+  const search=dialog.querySelector("[data-attention-search]").value.trim().toLowerCase();
+  const matching=filtered.filter(({row})=>!search||[row.title,row.detail,row.category,row.due].join(" ").toLowerCase().includes(search));
+  const results=dialog.querySelector("[data-attention-results]");
+  results.innerHTML=matching.length?matching.map(({row,index})=>{
+    const due=row.days===null?"No date / not applicable":row.days<0?Math.abs(row.days)+" days past date":row.days===0?"Today":row.days+" days remaining";
+    const tone=row.days!==null&&row.days<0?"past":row.days!==null&&row.days<=30?"soon":"";
+    const label=cats.find(([key])=>key===row.category)?.[1]||row.category;
+    return '<article class="hr-attention-row"><div><small>'+escapeHtml(label)+'</small><strong>'+escapeHtml(row.title)+'</strong><p>'+escapeHtml(row.detail)+'</p></div><div class="hr-attention-due '+tone+'">'+(row.due?escapeHtml(formatDate(row.due))+' · ':"")+escapeHtml(due)+'</div><button type="button" data-attention-open="'+index+'">'+(row.source==="employee"?"Profile":row.source==="diary"?"Open diary":"Open reminders")+'</button></article>';
+  }).join(""):'<p class="hr-attention-empty">No matching items in the available sources. Check source status above.</p>';
+  dialog.querySelector("[data-attention-count]").textContent=matching.length+" matching items · categories may overlap";
+}
+async function hrAttentionLoad_() {
+  const dialog=document.getElementById("hrAttentionDialog");
+  if(!dialog||!state.token||refs.dashboardView.hidden)return;
+  const token=state.token,generation=++hrAttentionGeneration_;
+  const status=dialog.querySelector("[data-attention-status]"),refresh=dialog.querySelector("[data-attention-refresh]");
+  refresh.disabled=true;status.textContent="Loading reminders and diary follow-ups. Employee information uses the latest loaded directory.";
+  hrAttentionRows_=[];hrAttentionRender_();
+  const [notes,diary]=await Promise.allSettled([apiRequest("getStickyNotes",{}),apiRequest("getDiaryEntries",{})]);
+  if(token!==state.token||generation!==hrAttentionGeneration_||!dialog.open||refs.dashboardView.hidden)return;
+  const notesOk=notes.status==="fulfilled"&&Array.isArray(notes.value.notes);
+  const diaryOk=diary.status==="fulfilled"&&Array.isArray(diary.value.entries);
+  const employeesOk=Boolean(state.attentionEmployeeLoadedAt)&&Array.isArray(state.employees);
+  const pendingKey=employeesOk?pendingWorkColumnKey():"";
+  hrAttentionRows_=hrAttentionBuild_(employeesOk?state.employees:[],notesOk?notes.value.notes:[],diaryOk?diary.value.entries:[],pendingKey,hrProfileDate_(isoToday()));
+  status.textContent=[employeesOk?"Employee directory: loaded "+new Date(state.attentionEmployeeLoadedAt).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"Employee directory: not loaded; use dashboard Refresh",notesOk?"Reminders: loaded":"Reminders: unavailable",diaryOk?"Diary: loaded":"Diary: unavailable",pendingKey?"Pending work: configured":"Pending work: unavailable / not configured"].join(" • ");
+  refresh.disabled=false;hrAttentionRender_();
+}
+function hrAttentionInit_() {
+  const dialog=document.getElementById("hrAttentionDialog"),launch=document.getElementById("hrAttentionButton");
+  if(!dialog||!launch)return;
+  launch.addEventListener("click",()=>{
+    if(!state.token||refs.dashboardView.hidden)return;
+    if(isMobileSidebarWidth())closeMobileSidebar();
+    hrAttentionCategory_="all";dialog.querySelector("[data-attention-search]").value="";
+    if(!dialog.open)dialog.showModal();
+    hrAttentionLoad_();
+  });
+  dialog.addEventListener("close",()=>{
+    hrAttentionGeneration_++;hrAttentionRows_=[];
+    dialog.querySelector("[data-attention-results]").textContent="";
+    dialog.querySelector("[data-attention-cards]").textContent="";
+    dialog.querySelector("[data-attention-status]").textContent="";
+  });
+  dialog.querySelector("[data-attention-refresh]").addEventListener("click",hrAttentionLoad_);
+  dialog.querySelector("[data-attention-search]").addEventListener("input",hrAttentionRender_);
+  dialog.querySelector("[data-attention-select]").addEventListener("change",event=>{hrAttentionCategory_=event.target.value;hrAttentionRender_()});
+  dialog.addEventListener("click",event=>{
+    const filter=event.target.closest("[data-attention-filter]");
+    if(filter){hrAttentionCategory_=filter.dataset.attentionFilter;hrAttentionRender_();return;}
+    const button=event.target.closest("[data-attention-open]");
+    if(!button||!state.token||refs.dashboardView.hidden)return;
+    const row=hrAttentionRows_[Number(button.dataset.attentionOpen)];if(!row)return;
+    if(row.source==="employee"){
+      const employee=state.employees.find(item=>String(item["Employee Code"]||"")===row.code&&row.code);
+      if(!employee){showToast("Employee code missing or record changed. Check the directory.",true);return;}
+      dialog.close();openEmployeeDetails(employee);
+    }else{dialog.close();if(row.source==="diary")openWorkDiary();else openStickyNotes();}
+  });
+}
+document.addEventListener("DOMContentLoaded",hrAttentionInit_);
