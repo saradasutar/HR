@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.7.4",
+    FRONTEND_VERSION: "1.7.5",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -468,6 +468,7 @@ function showDashboard() {
 }
 
 function showLogin() {
+  for(const id of ["hrHeaderMenu","hrDirectoryTools","hrQuickFilters"]){const detail=document.getElementById(id);if(detail)detail.open=false;}
   hrHealthReset_();
   hrAdminReportReset_();
   hrAlertReset_();
@@ -1669,6 +1670,7 @@ function populateSelect(e, t, r) {
 }
 
 function applyFilters() {
+  hrQuickFilterCount_();
   state.page = 1, state.manualOrderActive = !1, state.savedOrderRestored = !1, state.activeFilterViewId = "", state.activeFilterViewName = "";
   const e = refs.globalSearch.value.trim().toLocaleLowerCase(),
     t = refs.groupFilter.value,
@@ -4685,3 +4687,35 @@ function hrReviewInit_(){
   }
 }
 document.addEventListener("DOMContentLoaded",hrReviewInit_);
+
+
+/* Compact workspace controls: native disclosure widgets, no new data storage. */
+function hrQuickFilterCount_(){
+  const count=document.getElementById("hrQuickFilterCount");
+  if(!count)return;
+  const selected=["groupFilter","categoryFilter","statusFilter","sensitivityFilter"].filter(id=>Boolean(document.getElementById(id)?.value)).length;
+  count.textContent=selected?String(selected):"";
+  count.title=selected+" active quick filters";
+}
+function hrCompactInit_(){
+  const panels=["hrHeaderMenu","hrDirectoryTools","hrQuickFilters"].map(id=>document.getElementById(id)).filter(Boolean);
+  const close=except=>panels.forEach(panel=>{if(panel!==except)panel.open=false;});
+  for(const panel of panels){
+    panel.addEventListener("toggle",()=>{if(panel.open)close(panel);});
+    panel.addEventListener("keydown",event=>{if(event.key==="Escape"&&panel.open){event.preventDefault();event.stopPropagation();panel.open=false;panel.querySelector("summary")?.focus();}});
+    panel.addEventListener("click",event=>{
+      const button=event.target.closest("button");
+      if(button&&!button.disabled&&panel.id!=="hrQuickFilters"){
+        // Existing handlers must receive the click before its menu closes.
+        setTimeout(()=>{panel.open=false;},0);
+      }
+    });
+  }
+  document.addEventListener("click",event=>{
+    for(const panel of panels)if(panel.open&&!panel.contains(event.target))panel.open=false;
+    const button=event.target.closest("#reportsButton,#fr56Open");
+    if(button&&isMobileSidebarWidth())closeMobileSidebar();
+  });
+  hrQuickFilterCount_();
+}
+document.addEventListener("DOMContentLoaded",hrCompactInit_);
