@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261205-reports-2" as="script">
+  <link rel="preload" href="app.js?v=20261205-health-2" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -275,6 +275,28 @@ body.printing-report #reportDialog #reportTable td[data-report-column-key^="admi
 body.printing-report #reportDialog #reportCriteria{white-space:normal!important;overflow-wrap:anywhere!important}
 }
 </style>
+<style id="hr-health-v2">
+@media screen {
+#hrHealthDialog{width:min(1080px,calc(100vw - 24px))!important;max-width:1080px!important;max-height:calc(100dvh - 24px)!important;padding:0!important;overflow:hidden!important}
+#hrHealthDialog .hr-health-sheet{display:flex;flex-direction:column;max-height:calc(100dvh - 28px);background:#f5f9fb;color:#183e50;min-height:0}
+#hrHealthDialog .modal-header,#hrHealthDialog .modal-footer{flex:0 0 auto}
+#hrHealthDialog .hr-health-body{padding:12px;overflow:auto;min-height:0;overscroll-behavior:contain}
+#hrHealthDialog .hr-health-summary{font-size:15px;font-weight:700;margin:0 0 8px;padding:10px;background:#e9f4f3;border:1px solid #c4dedc;border-radius:8px}
+#hrHealthDialog .hr-health-meta,#hrHealthDialog .hr-health-note{font-size:12px;line-height:1.5;margin:7px 0;color:#426270}
+#hrHealthDialog .hr-health-tools{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:12px 0}
+#hrHealthDialog .hr-health-tools label{display:flex;flex-direction:column;gap:4px;flex:1 1 180px;font-size:12px;font-weight:650;min-width:0}
+#hrHealthDialog .hr-health-tools input{min-height:38px;border:1px solid #bed4dc;border-radius:7px;background:white;color:#183e50;padding:7px}
+#hrHealthDialog .hr-health-tools button{min-height:38px}
+#hrHealthDialog .hr-health-results{overflow:auto;max-height:51dvh;background:white;border:1px solid #d0e0e6;border-radius:8px}
+#hrHealthDialog .hr-health-results table{width:100%;min-width:530px;border-collapse:separate;border-spacing:0;font-size:12px}
+#hrHealthDialog .hr-health-results :is(th,td){padding:9px;text-align:left;vertical-align:top;border-bottom:1px solid #e1ebee;white-space:normal;overflow-wrap:anywhere}
+#hrHealthDialog .hr-health-results th{position:sticky;top:0;background:#e3eff2;color:#174b5a;z-index:1}
+#hrHealthDialog .hr-health-results tr:nth-child(even) td{background:#f7fafa}
+#hrHealthDialog .hr-health-results p{padding:14px;text-align:center;font-size:13px}
+#hrHealthDialog :is(button,input):focus-visible{outline:2px solid #0d9488;outline-offset:2px}
+@media(max-width:700px){#hrHealthDialog .hr-health-body{padding:8px}#hrHealthDialog .hr-health-tools button{flex:1 1 145px;min-height:40px}#hrHealthDialog .hr-health-results{max-height:45dvh}}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -325,7 +347,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.7.2</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.7.3</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -348,6 +370,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
       <button id="hrServiceButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Administrative Service Registers"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Service Registers</span></button>
       <button class="sidebar-nav-item hr-workspace-shortcut" type="button" data-hr-shortcut="fr56Open" title="FR 56(j) Register"><span class="sidebar-nav-icon" aria-hidden="true">▣</span><span class="sidebar-nav-label">FR 56(j) Register</span></button>
       <button class="sidebar-nav-item hr-workspace-shortcut" type="button" data-hr-shortcut="reportsButton" title="Reports &amp; Print"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Reports &amp; Print</span></button>
+      <button id="hrHealthButton" class="sidebar-nav-item admin-only" type="button" aria-haspopup="dialog" title="Data integrity and backup health" hidden><span class="sidebar-nav-icon" aria-hidden="true">✓</span><span class="sidebar-nav-label">System Health</span></button>
       <details class="hr-quick-diary-fold">
         <summary title="Expand quick diary">Quick Diary <span aria-hidden="true">+</span></summary>
         <div class="sidebar-quick-diary">
@@ -387,7 +410,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           </div>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.7.2</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.7.3</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -545,6 +568,27 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
     </div>
     <span id="stickyFocusResizeGrip" class="sticky-focus-resize-grip" role="separator" tabindex="0" aria-label="Drag to resize sticky note" title="Drag this corner to resize"></span>
   </aside>
+
+  <dialog id="hrHealthDialog" class="modal hr-health-modal" aria-labelledby="hrHealthTitle">
+    <div class="hr-health-sheet">
+      <header class="modal-header">
+        <div><p class="eyebrow accent">Administration</p><h2 id="hrHealthTitle">System Health &amp; Data Integrity</h2><p>Read-only checks of loaded employee records and backup acknowledgements.</p></div>
+        <button type="button" class="modal-close" data-close-dialog="hrHealthDialog" aria-label="Close system health">×</button>
+      </header>
+      <div class="hr-health-body">
+        <p data-health-summary class="hr-health-summary" role="status" aria-live="polite"></p>
+        <p data-health-meta class="hr-health-meta"></p>
+        <div class="hr-health-tools">
+          <label><span>Search review flags</span><input type="search" data-health-search placeholder="Employee, code or issue"></label>
+          <button type="button" class="soft-btn" data-health-refresh>Refresh employee data</button>
+          <button type="button" class="primary-btn" data-health-backup>Create Drive backup</button>
+        </div>
+        <p class="hr-health-note">Review flags are not findings of misconduct or statutory non-compliance. No records are automatically edited, merged or deleted. Verify source records before making corrections.</p>
+        <div data-health-results class="hr-health-results" tabindex="0" aria-label="Data integrity results"></div>
+      </div>
+      <footer class="modal-footer"><button type="button" class="soft-btn" data-close-dialog="hrHealthDialog">Close</button></footer>
+    </div>
+  </dialog>
 
   <dialog id="hrWorkDialog" class="modal hr-work-modal" aria-labelledby="hrWorkTitle">
     <div class="hr-work-sheet">
@@ -1082,7 +1126,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="app.js?v=20261205-reports-2"></script>
+  <script src="app.js?v=20261205-health-2"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
