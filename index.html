@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261205-attention-2" as="script">
+  <link rel="preload" href="app.js?v=20261205-registers-2" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -155,6 +155,46 @@
 }
 }
 </style>
+<style id="hr-service-v2">
+@media screen {
+#hrServiceDialog{width:min(1220px,calc(100vw - 24px))!important;max-width:1220px!important;max-height:calc(100dvh - 24px)!important;padding:0!important;overflow:hidden!important}
+#hrServiceDialog .hr-service-sheet{display:flex;flex-direction:column;max-height:calc(100dvh - 28px);background:#f5f9fb;color:#183e50;min-height:0}
+#hrServiceDialog .modal-header,#hrServiceDialog .modal-footer{flex:0 0 auto}
+#hrServiceDialog .hr-service-body{min-height:0;overflow:auto;padding:12px;overscroll-behavior:contain}
+#hrServiceDialog [hidden]{display:none!important}
+#hrServiceDialog .hr-service-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+#hrServiceDialog .hr-service-tabs button{min-height:36px;padding:7px 10px;border:1px solid #c2d8de;border-radius:7px;background:white;color:#174d5c;box-shadow:none;font-size:12px;font-weight:700;cursor:pointer}
+#hrServiceDialog .hr-service-tabs button[aria-pressed="true"]{background:#12676e;color:white;border-color:#12676e}
+#hrServiceDialog .hr-service-status{margin:0 0 10px;padding:8px 10px;font-size:12px;line-height:1.5;background:#e9f3f6;border:1px solid #cce0e5;border-radius:7px}
+#hrServiceDialog .hr-service-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:0 0 8px}
+#hrServiceDialog .hr-service-tools label{display:flex;flex-direction:column;gap:4px;flex:1 1 160px;min-width:0;font-size:12px;font-weight:700}
+#hrServiceDialog .hr-service-tools :is(input,select){width:100%;min-height:38px;border:1px solid #bdd4df;background:white;color:#183e50;border-radius:7px;padding:7px;font-size:13px}
+#hrServiceDialog .hr-service-tools button{min-height:38px;white-space:normal}
+#hrServiceDialog .hr-service-fields{display:flex;flex-wrap:wrap;gap:8px;background:white;border:1px solid #d1e2e7;border-radius:8px;padding:10px;margin:8px 0}
+#hrServiceDialog .hr-service-fields p{width:100%;margin:0;font-size:12px;line-height:1.4}
+#hrServiceDialog .hr-service-fields label{display:flex;align-items:center;gap:6px;padding:5px 8px;background:#edf5f6;border-radius:6px;font-size:12px}
+#hrServiceDialog .hr-service-summary{font-size:12px;font-weight:600;color:#426473;margin:8px 0}
+#hrServiceDialog .hr-service-results{overflow:auto;max-height:52dvh;border:1px solid #cddfe5;border-radius:8px;background:white}
+#hrServiceDialog table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;color:#244557;min-width:720px}
+#hrServiceDialog th,#hrServiceDialog td{text-align:left;vertical-align:middle;padding:9px 10px;border-bottom:1px solid #e0ebef;white-space:normal;overflow-wrap:anywhere}
+#hrServiceDialog th{position:sticky;top:0;z-index:1;background:#e3eff2;color:#153e50;font-weight:750}
+#hrServiceDialog tr:nth-child(even) td{background:#f6fafa}
+#hrServiceDialog td input{width:100px;min-height:34px;border:1px solid #aacdd4;background:#fff;color:#173f4d;border-radius:6px;padding:5px}
+#hrServiceDialog td button{min-height:32px;border:1px solid #bad6db;border-radius:6px;background:#edf6f7;color:#175460;font-weight:650;padding:5px 8px}
+#hrServiceDialog :is(button,input,select):focus-visible{outline:2px solid #0d9488;outline-offset:2px}
+#hrServiceDialog .hr-service-empty{padding:16px;font-size:13px;text-align:center}
+@media(max-width:900px){
+#dashboardView .hr-mobile-shortcuts{grid-template-columns:repeat(3,minmax(0,1fr))}
+#dashboardView .hr-mobile-shortcuts button{font-size:11px}
+}
+@media(max-width:700px){
+#hrServiceDialog .hr-service-body{padding:8px}
+#hrServiceDialog .hr-service-tabs{gap:4px}
+#hrServiceDialog .hr-service-tabs button{min-height:40px;font-size:11px;flex:1 1 110px}
+#hrServiceDialog .hr-service-results{max-height:45dvh}
+}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -205,7 +245,7 @@
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.6.98</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.6.99</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -224,6 +264,7 @@
       <button id="workDiaryButton" class="sidebar-nav-item diary-launch-btn" type="button" aria-haspopup="dialog" title="Work Diary — search, calendar, print"><span class="sidebar-nav-icon" aria-hidden="true">📔</span><span class="sidebar-nav-label">Work Diary</span><b id="workDiaryCount">0</b></button>
       <button id="fileRegisterButton" class="sidebar-nav-item file-register-launch-btn" type="button" aria-haspopup="dialog" title="File Register"><span class="sidebar-nav-icon" aria-hidden="true">📁</span><span class="sidebar-nav-label">File Register</span><b id="fileRegisterCount">0</b></button>
       <p class="sidebar-section-label">Service &amp; reports</p>
+      <button id="hrServiceButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Administrative Service Registers"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Service Registers</span></button>
       <button class="sidebar-nav-item hr-workspace-shortcut" type="button" data-hr-shortcut="fr56Open" title="FR 56(j) Register"><span class="sidebar-nav-icon" aria-hidden="true">▣</span><span class="sidebar-nav-label">FR 56(j) Register</span></button>
       <button class="sidebar-nav-item hr-workspace-shortcut" type="button" data-hr-shortcut="reportsButton" title="Reports &amp; Print"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Reports &amp; Print</span></button>
       <details class="hr-quick-diary-fold">
@@ -265,7 +306,7 @@
           </div>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.6.98</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.6.99</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -304,6 +345,7 @@
         <button type="button" data-hr-shortcut="workDiaryButton">Diary</button>
         <button type="button" data-hr-shortcut="stickyNotesButton">Reminders</button>
         <button type="button" data-hr-shortcut="reportsButton">Reports</button>
+        <button type="button" data-hr-shortcut="hrServiceButton">Registers</button>
       </nav>
       <section class="data-panel">
         <div class="panel-heading">
@@ -413,6 +455,37 @@
     </div>
     <span id="stickyFocusResizeGrip" class="sticky-focus-resize-grip" role="separator" tabindex="0" aria-label="Drag to resize sticky note" title="Drag this corner to resize"></span>
   </aside>
+
+  <dialog id="hrServiceDialog" class="modal hr-service-modal" aria-labelledby="hrServiceTitle">
+    <div class="hr-service-sheet">
+      <header class="modal-header">
+        <div><p class="eyebrow accent">Establishment &amp; personnel</p><h2 id="hrServiceTitle">Service Registers</h2><p>Review existing service data and prepare working statements.</p></div>
+        <button type="button" class="modal-close" data-close-dialog="hrServiceDialog" aria-label="Close service registers">×</button>
+      </header>
+      <div class="hr-service-body">
+        <nav class="hr-service-tabs" aria-label="Select service register">
+          <button type="button" data-service-mode="retirement" aria-pressed="true">Retirement</button>
+          <button type="button" data-service-mode="strength" aria-pressed="false">Strength &amp; vacancy planning</button>
+          <button type="button" data-service-mode="sensitive" aria-pressed="false">Post sensitivity</button>
+          <button type="button" data-service-mode="macp" aria-pressed="false">MACP records</button>
+          <button type="button" data-service-mode="apar" aria-pressed="false">APAR records</button>
+          <button type="button" data-service-mode="movement" aria-pressed="false">Posting &amp; relieving</button>
+          <button type="button" data-service-fr56>FR 56(j) register ↗</button>
+        </nav>
+        <p class="hr-service-status" data-service-status role="status" aria-live="polite"></p>
+        <div class="hr-service-tools">
+          <label><span>Search records</span><input type="search" data-service-search placeholder="Name, code, designation…"></label>
+          <label data-service-horizon-wrap><span>Retirement horizon</span><select data-service-horizon><option value="90">90 days</option><option value="180">180 days</option><option value="365" selected>1 year</option><option value="730">2 years</option><option value="1827">5 years</option><option value="36525">All recorded dates</option></select></label>
+          <button type="button" class="soft-btn" data-service-clear-sanction title="Clear unsaved sanctioned-strength inputs">Clear planning inputs</button>
+          <button type="button" class="soft-btn" data-service-export>Export CSV</button>
+        </div>
+        <div data-service-fields class="hr-service-fields" hidden></div>
+        <p data-service-summary class="hr-service-summary" aria-live="polite"></p>
+        <div class="hr-service-results" data-service-results tabindex="0" aria-label="Service register results; scroll horizontally to view columns"></div>
+      </div>
+      <footer class="modal-footer"><button class="soft-btn" type="button" data-close-dialog="hrServiceDialog">Close</button></footer>
+    </div>
+  </dialog>
 
   <dialog id="hrAttentionDialog" class="modal hr-attention-modal" aria-labelledby="hrAttentionTitle">
     <div class="hr-attention-sheet">
@@ -868,7 +941,7 @@
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="app.js?v=20261205-attention-2"></script>
+  <script src="app.js?v=20261205-registers-2"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
