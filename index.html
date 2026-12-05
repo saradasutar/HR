@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261205-compact-4" as="script">
+  <link rel="preload" href="app.js?v=20261205-history-2" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -376,6 +376,12 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
 }
 }
 </style>
+<style id="hr-history-v2">@media screen{
+#hrWorkDialog .hr-work-history-filters{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:8px 0 10px}
+#hrWorkDialog .hr-work-history-filters label{display:grid;gap:4px;flex:1 1 140px;max-width:220px;font-size:12px;font-weight:650}
+#hrWorkDialog [data-work-matches]{font-size:12px;color:#426270;flex:1 1 170px}
+#hrWorkDialog [data-work-refresh][hidden]{display:none!important}
+}</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -426,7 +432,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.7.5</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.7.6</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -495,7 +501,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.7.5</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.7.6</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -692,7 +698,11 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <label><span>Progress</span><select data-work-filter><option value="open">All open items</option><option value="all">All work &amp; history</option><option value="P">Pending</option><option value="I">In progress</option><option value="W">Awaiting action</option><option value="U">Unclassified</option><option value="overdue">Past due</option><option value="C">Completed</option></select></label>
           <label><span>Priority</span><select data-work-priority-filter><option value="">All priorities</option><option value="H">High</option><option value="N">Normal</option><option value="L">Low</option><option value="U">Not set</option></select></label>
           <button type="button" class="primary-btn" data-work-add hidden>+ Add work item</button>
+          <button type="button" class="soft-btn" data-work-history>Completed history</button>
+          <button type="button" class="soft-btn" data-work-refresh hidden>Refresh history</button>
+          <button type="button" class="soft-btn" data-work-export disabled>Export matching CSV</button>
         </div>
+        <div class="hr-work-history-filters"><label><span>Completed from</span><input type="date" data-work-from></label><label><span>Completed to</span><input type="date" data-work-to></label><span data-work-matches role="status"></span></div>
         <form class="hr-work-form" data-work-form hidden>
           <h3>Prepare work item</h3>
           <label><span>Employee</span><select name="employee" data-work-employee required></select></label>
@@ -704,7 +714,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="hr-work-error" data-work-error role="alert"></p>
           <div class="hr-work-form-actions"><button type="button" class="soft-btn" data-work-cancel>Cancel</button><button type="submit" class="primary-btn">Prepare employee update</button></div>
         </form>
-        <p class="hr-work-note">Older work lines remain unclassified until edited. Completion uses the existing dated history and must be saved in the employee editor.</p>
+        <p class="hr-work-note">Older undated records remain available when no completion-date filter is applied. With the permanent register enabled, complete items directly here; legacy editor moves still require Save employee.</p>
         <div class="hr-work-results" data-work-results></div>
       </div>
       <footer class="modal-footer"><button type="button" class="soft-btn" data-close-dialog="hrWorkDialog">Close</button></footer>
@@ -1214,7 +1224,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="app.js?v=20261205-compact-4"></script>
+  <script src="app.js?v=20261205-history-2"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
