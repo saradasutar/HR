@@ -1,0 +1,94 @@
+// Browser smoke test. All remote requests are intercepted; no real HR data is read or written.
+const {chromium}=require("playwright");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const http=require("node:http");
+const path=require("node:path");
+const root=process.cwd();
+const mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".svg":"image/svg+xml",".json":"application/json",".png":"image/png",".ico":"image/x-icon"};
+const server=http.createServer((req,res)=>{
+  const file=path.resolve(root,"."+new URL(req.url,"http://localhost").pathname.replace(/^\/$/,"/index.html"));
+  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}
+  res.writeHead(200,{"content-type":mime[path.extname(file)]||"application/octet-stream"});fs.createReadStream(file).pipe(res);
+});
+const day=offset=>{const d=new Date();d.setDate(d.getDate()+offset);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
+const columns=["Sl No.","Employee Name","Employee Code","Designation","Grp","DoB","DoR","Cat","DoJ Govt","DoJ in Current Office","Present/Permanent Address","Mob","Email","AGE","Strength Status","Relieving Date","Post Sensitivity","REMARK ADMN","Pending Work","Completed Work History"];
+const employee={"Sl No.":"1","Employee Name":"Synthetic Employee","Employee Code":"TEST-001","Designation":"Test Officer","Grp":"B","DoB":"1966-12-05","DoR":day(0),"Cat":"UR","DoJ Govt":"1990-01-01","DoJ in Current Office":"2024-01-01","AGE":"60","Strength Status":"Present","Post Sensitivity":"Non-Sensitive","Pending Work":"Synthetic deadline [HRW1;P=H;S=I;D="+day(-1)+"]","Completed Work History":"Completed sample"};
+const bootstrap={version:"1.6.8",employees:[employee],columns,customColumns:[{key:"Pending Work",label:"Pending Work"},{key:"Completed Work History",label:"Completed Work History"}],columnLabels:{},sessionTimeoutMinutes:30};
+async function mock(page,port,role){
+  await page.route("**/*",async route=>{
+    const url=new URL(route.request().url());
+    if(url.hostname==="127.0.0.1"&&url.port===String(port))return route.continue();
+    if(url.hostname!=="script.google.com"||route.request().method()!=="POST")return route.abort();
+    let request;
+    try{request=JSON.parse(new URLSearchParams(route.request().postData()||"").get("payload"));}catch{return route.abort();}
+    if(!request||!request.requestId)return route.abort();
+    const data=({login:{token:"synthetic-session",role,username:"synthetic",displayName:"Synthetic Tester",version:"1.6.8",sessionTimeoutMinutes:30,bootstrap},getEmployees:bootstrap,getVersion:{version:"1.6.8",sessionTimeoutMinutes:30},getStickyNotes:{notes:[]},getDiaryEntries:{entries:[]},getFileRecords:{records:[]},getFilterViews:{views:[]},getHRModulePermissions:{viewerFileRegister:false},getSecuritySettings:{sessionTimeoutMinutes:30},getFileRegisterSettings:{spreadsheetId:""},ping:{sessionTimeoutMinutes:30},logout:{}})[request.action]||{};
+    const message=JSON.stringify({channel:"ADG_HR_API_V1",requestId:request.requestId,ok:true,data}).replace(/</g,"\\u003c");
+    await route.fulfill({status:200,contentType:"text/html",body:"<!doctype html><script>window.top.postMessage("+message+",'http://127.0.0.1:"+port+"');</script>"});
+  });
+}
+async function visible(page,selector){await page.locator(selector).waitFor({state:"visible",timeout:12000});}
+async function close(page,id){await page.locator("#"+id+" [data-close-dialog='"+id+"']").first().click();await page.locator("#"+id).waitFor({state:"hidden"});}
+async function run(browser,port,role,viewport){
+  const context=await browser.newContext({viewport,timezoneId:"Asia/Kolkata",acceptDownloads:true});
+  const page=await context.newPage();
+  const errors=[];page.on("pageerror",e=>errors.push(e.message));
+  await mock(page,port,role);
+  await page.goto("http://127.0.0.1:"+port+"/",{waitUntil:"domcontentloaded"});
+  await visible(page,"#loginView");
+  await page.locator("#username").fill("synthetic");
+  await page.locator("#password").fill("synthetic-test-only");
+  await page.locator("#loginButton").click();
+  await visible(page,"#dashboardView");
+  await page.locator("#tableBody").getByText("Synthetic Employee",{exact:true}).waitFor({timeout:12000});
+  await visible(page,"#hrAlertStrip");
+  await page.waitForFunction(()=>document.querySelector('[data-alert-filter="overdue"] [data-alert-count]')?.textContent==="1");
+  await page.locator('[data-alert-filter="overdue"]').click();
+  await visible(page,"#hrAttentionDialog");
+  await page.locator("#hrAttentionDialog [data-attention-results]").getByText(/Synthetic deadline/).waitFor({timeout:12000});
+  await close(page,"hrAttentionDialog");
+  // Exercise the actual visible mobile navigation or desktop sidebar.
+  async function launch(id){
+    if(viewport.width<900){
+      const shortcut=page.locator('.hr-mobile-shortcuts [data-hr-shortcut="'+id+'"]');
+      if(await shortcut.count()){await shortcut.click();return;}
+      if(!await page.locator("#"+id).isVisible())await page.locator("#sidebarToggle").click();
+    }
+    await page.locator("#"+id).click();
+  }
+  await launch("hrWorkButton");await visible(page,"#hrWorkDialog");
+  await page.locator("#hrWorkDialog [data-work-results]").getByText("Synthetic deadline",{exact:true}).waitFor();
+  assert.equal(await page.locator("#hrWorkDialog [data-work-add]").isVisible(),role==="admin");
+  await close(page,"hrWorkDialog");
+  await launch("hrServiceButton");await visible(page,"#hrServiceDialog");
+  await page.locator('#hrServiceDialog [data-service-mode="strength"]').click();
+  await page.locator("#hrServiceDialog [data-service-results]").getByText("Test Officer",{exact:true}).waitFor();
+  await close(page,"hrServiceDialog");
+  await launch("reportsButton");await visible(page,"#reportDialog");
+  await page.locator("#reportType").selectOption("admin-work");
+  assert.equal(await page.locator("#reportPrintButton").isDisabled(),true);
+  await page.locator('#reportForm button[type="submit"]').click();
+  await page.locator("#reportTableBody").getByText("Synthetic deadline",{exact:true}).waitFor();
+  assert.equal(await page.locator("#reportExportButton").isEnabled(),true);
+  const download=page.waitForEvent("download");await page.locator("#reportExportButton").click();
+  assert.match((await download).suggestedFilename(),/admin_work/);
+  await page.locator("#reportType").selectOption("admin-strength");
+  assert.equal(await page.locator("#reportExportButton").isDisabled(),true);
+  await close(page,"reportDialog");
+  if(role==="admin"){await launch("hrHealthButton");await visible(page,"#hrHealthDialog");await close(page,"hrHealthDialog");}
+  else assert.equal(await page.locator("#hrHealthButton").isVisible(),false);
+  await page.locator("#logoutButton").click();await visible(page,"#loginView");
+  assert.equal(await page.locator("#tableBody").textContent(),"");
+  assert.equal(await page.locator("#reportTableBody").textContent(),"");
+  assert.equal(await page.locator("#hrAlertStrip").isVisible(),false);
+  assert.deepEqual(errors,[],"Unexpected browser JavaScript errors");
+  await context.close();
+}
+(async()=>{
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  const port=server.address().port;
+  let browser;
+  try{browser=await chromium.launch({headless:true});await run(browser,port,"admin",{width:1440,height:950});await run(browser,port,"viewer",{width:390,height:844});console.log("Desktop admin and mobile viewer browser checks passed with mocked Apps Script responses.");}
+  finally{if(browser)await browser.close();server.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
