@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261206-service-profile-1" as="script">
+  <link rel="preload" href="app.js?v=20261206-posting-history-1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -553,6 +553,15 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
 #hrServicePrintArea .hr-sp-footer p{margin:0 0 1.2mm}
 }
 </style>
+<style id="hr-posting-history-css">@media screen{
+[data-posting-tools][hidden],[data-posting-form][hidden]{display:none!important}
+.hr-posting-check{display:flex!important;align-items:center;gap:7px}
+.hr-posting-check input{width:16px!important;min-height:16px!important}
+.hr-posting-history:empty{display:none}
+.hr-posting-history{border:1px solid #c8d8de;border-radius:8px;padding:10px;margin:8px 0}
+.hr-posting-revision{border-bottom:1px solid #dce5e9;padding:6px 0;font-size:12px;overflow-wrap:anywhere}
+.hr-posting-revision p{margin:4px 0}
+}</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -603,7 +612,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.8.7</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.8.8</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -678,7 +687,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.8.7</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.8.8</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -953,7 +962,8 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <button type="button" data-service-mode="sensitive" aria-pressed="false">Post sensitivity</button>
           <button type="button" data-service-mode="macp" aria-pressed="false" hidden disabled>MACP records</button>
           <button type="button" data-service-mode="apar" aria-pressed="false" hidden disabled>APAR records</button>
-          <button type="button" data-service-mode="movement" aria-pressed="false">Posting &amp; relieving</button>
+          <button type="button" data-service-mode="movement" aria-pressed="false">Recorded movement</button>
+          <button type="button" data-service-mode="posting-history" aria-pressed="false" hidden disabled>Posting history</button>
           <button type="button" data-service-fr56>FR 56(j) register ↗</button>
         </nav>
         <p class="hr-service-status" data-service-status role="status" aria-live="polite"></p>
@@ -992,6 +1002,28 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <label class="hr-sanction-wide">Remarks<input name="remarks" maxlength="1000"></label>
           <div class="hr-sanction-wide"><button type="button" class="soft-btn" data-review-cancel>Cancel</button> <button type="submit" class="primary-btn">Save revision</button></div>
         </form>
+        <div data-posting-tools class="hr-sanction-tools" hidden>
+          <label>Record filter <select data-posting-filter><option value="all">All postings</option><option value="active">Not archived</option><option value="open">Joined, no relieving recorded</option><option value="archived">Archived</option></select></label>
+          <button type="button" class="soft-btn" data-posting-refresh>Refresh</button>
+          <button type="button" class="primary-btn" data-posting-add disabled>Add posting</button>
+        </div>
+        <form data-posting-form class="hr-sanction-form" hidden>
+          <h3>Record transfer / posting episode</h3>
+          <label class="hr-sanction-wide">Employee<select name="code" required></select></label>
+          <label>Previous office<input name="previousOffice" maxlength="200"></label>
+          <label>Posted office<input name="office" maxlength="200" required></label>
+          <label>Station<input name="station" maxlength="200"></label>
+          <label>Designation at posting<input name="designation" maxlength="200" required></label>
+          <label class="hr-sanction-wide">Transfer / posting order reference<input name="reference" maxlength="500" required></label>
+          <label>Order date<input name="orderDate" type="date"></label>
+          <label>Actual joining at posted office<input name="joined" type="date"></label>
+          <label>Actual relieving from posted office<input name="relieved" type="date"></label>
+          <label class="hr-sanction-wide">Remarks<input name="remarks" maxlength="1000"></label>
+          <label class="hr-sanction-wide hr-posting-check"><input type="checkbox" name="archived"> Archive this record (retain history)</label>
+          <small class="hr-sanction-wide">Leave unknown dates blank. No update to employee master or current status occurs.</small>
+          <div class="hr-sanction-wide"><button type="button" class="soft-btn" data-posting-cancel>Cancel</button> <button type="submit" class="primary-btn">Save posting revision</button></div>
+        </form>
+        <div data-posting-history class="hr-posting-history" aria-live="polite"></div>
         <div data-service-fields class="hr-service-fields" hidden></div>
         <p data-service-summary class="hr-service-summary" aria-live="polite"></p>
         <div class="hr-service-results" data-service-results tabindex="0" aria-label="Service register results; scroll horizontally to view columns"></div>
@@ -1461,6 +1493,13 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <span role="status">Requires backend v1.6.11.</span>
           <button type="button" class="soft-btn" disabled>Apply APAR setting</button>
         </section>
+        <section id="hrPostingSetting" class="hr-sanction-setting hr-review-setting">
+          <strong>Optional Transfer &amp; Posting History</strong>
+          <label><input type="checkbox" disabled> Enable transfer and posting history</label>
+          <small>Off by default. Separate historical register; does not change current employee status or dates.</small>
+          <span role="status">Requires backend v1.6.16.</span>
+          <button type="button" class="soft-btn" disabled>Apply posting setting</button>
+        </section>
         <div class="hr-admin-capabilities">
           <div><strong>Permanent work history</strong><span data-admin-archive>Checking</span></div>
           <div><strong>Custom register builder</strong><span data-admin-custom>Checking</span></div>
@@ -1538,8 +1577,8 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261206-service-profile-1"></script>
-  <script src="app.js?v=20261206-service-profile-1"></script>
+  <script src="hr-xlsx.js?v=20261206-posting-history-1"></script>
+  <script src="app.js?v=20261206-posting-history-1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
