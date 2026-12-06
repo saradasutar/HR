@@ -58,3 +58,26 @@ const cachedAssets=[...html.matchAll(/app\.js\?v=([^"]+)/g)].map(m=>m[1]);
 assert.equal(cachedAssets.length,2);
 assert.equal(cachedAssets[0],cachedAssets[1]);
 console.log("HR regression checks passed: dates, work metadata, alerts, trusted message ancestry, backup links, CSV safety, integrity flags, report definitions, HTML IDs and version alignment.");
+
+
+// Every casing of HR maps to the canonical project entry, preserving query/hash.
+// Unknown routes never get silently redirected to the employee dashboard.
+const fallback=fs.readFileSync("404.html","utf8");
+for(const source of [html,fallback]){
+  const script=source.match(/<script>\s*\(function \(\) \{\s*var path = window\.location\.pathname;[\s\S]*?<\/script>/)?.[0];
+  assert.ok(script,"Missing HR URL normalizer");
+  const code=script.replace(/^<script>/,"").replace(/<\/script>$/,"");
+  for(const pathname of ["/hr/","/Hr/","/hR/","/HR","/hr","/Hr/INDEX.HTML","/hR/index.html","/HR/index.html"]){
+    let redirect=null;
+    vm.runInNewContext(code,{window:{location:{pathname,search:"?test=1",hash:"#section",replace:v=>redirect=v}}});
+    assert.equal(redirect,"/HR/?test=1#section",pathname);
+  }
+  for(const pathname of ["/HR/","/reports/","/HR/missing.js","/hr-other/","/"]){
+    let redirect=null;
+    vm.runInNewContext(code,{window:{location:{pathname,search:"",hash:"",replace:v=>redirect=v}}});
+    assert.equal(redirect,null,pathname+" must not be redirected");
+  }
+}
+assert.equal([...html.matchAll(/id="changePasswordButton"/g)].length,1);
+assert.equal([...html.matchAll(/class="hr-mobile-shortcuts"[\s\S]*?<\/nav>/g)][0][0].match(/data-hr-shortcut=/g).length,4);
+console.log("Case-insensitive HR entry routing, query/hash preservation, mobile shortcut count and password control verified.");
