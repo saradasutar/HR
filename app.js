@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.8.8",
+    FRONTEND_VERSION: "1.8.9",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -4012,7 +4012,12 @@ function debounce(e, t) {
 }
 
 function handleKeyboardShortcut(e) {
-  !e.metaKey && !e.ctrlKey || "k" !== e.key.toLowerCase() || refs.dashboardView.hidden || (e.preventDefault(), refs.globalSearch.focus())
+  if(!(e.metaKey||e.ctrlKey)||e.altKey||e.key.toLowerCase()!=="k"||!state.token||refs.dashboardView.hidden)return;
+  const current=document.querySelector("dialog[open]");
+  if(current&&current.id!=="hrGlobalSearchDialog")return;
+  e.preventDefault();
+  if(e.shiftKey){if(current)current.close();refs.globalSearch.focus();return;}
+  hrGlobalSearchOpen_();
 }
 document.addEventListener("DOMContentLoaded", init);
 /* Administrative Attention Centre: existing data only, no new write actions or scheduled calls. */
@@ -4692,6 +4697,7 @@ function hrIntegrityBuild_(employees,today){
   return rows.sort((a,b)=>Number(b.severity==="Duplicate")-Number(a.severity==="Duplicate")||a.name.localeCompare(b.name)||a.issue.localeCompare(b.issue));
 }
 function hrHealthReset_(){
+  hrGlobalSearchReset_();
   hrServicePrintReset_();
   hrLayoutSessionReset_();
   hrAdminReset_();
@@ -5599,3 +5605,139 @@ function hrPostingInit_(){
   d.addEventListener("close",()=>{hrPostingGeneration_++;hrPostingBusy_=false;hrPostingLoaded_=false;hrPostingRows_=[];f.reset();f.elements.code.textContent="";f.hidden=true;d.querySelector("[data-posting-history]").textContent="";});
 }
 document.addEventListener("DOMContentLoaded",hrPostingInit_);
+
+
+/* Global command search. Uses only loaded employee identities and existing,
+   authorized UI actions. No external lookup, stored search history or API writes. */
+const hrGlobalCommands_=[
+  ["sidebarHomeButton","Employee Directory","directory staff employees home"],
+  ["hrAttentionButton","Attention Centre","alerts deadlines upcoming retirement verification"],
+  ["hrWorkButton","Pending Work","tasks overdue completed history progress"],
+  ["workDiaryButton","Work Diary","notes office diary journal calendar"],
+  ["stickyNotesButton","Targets & Reminders","reminder target deadline sticky"],
+  ["fileRegisterButton","File Register","files correspondence subject register"],
+  ["hrServiceButton","Service Registers","establishment service register"],
+  ["reportsButton","Reports & Print","report statement export excel pdf print"],
+  ["fr56Open","FR 56(j) Register","fr56 fr 56 j review"],
+  ["hrCustomButton","Custom Registers","configurable registers"],
+  ["hrHealthButton","System Health","integrity checks data health"],
+  ["addEmployeeButton","Add employee","new staff create employee"],
+  ["refreshButton","Refresh employee directory","reload sync update"],
+  ["administrationButton","Administration Centre","settings modules permissions security storage layout"],
+  ["backupButton","Backup & Recovery","backup snapshot restore csv"],
+  ["customizeStatsButton","Customize statistics","cards counts layout"],
+  ["changePasswordButton","Change password","security credentials password"]
+];
+const hrGlobalRegisterNames_=[
+  ["retirement","Retirement register","retiring superannuation dor"],
+  ["strength","Working strength register","group designation staff count"],
+  ["sensitive","Post sensitivity register","sensitive classification tenure"],
+  ["movement","Recorded movement","joining relieving exit"],
+  ["macp","MACP monitoring","career progression stage"],
+  ["apar","APAR monitoring","annual performance report"],
+  ["posting-history","Transfer & Posting History","posting transfer station tenure"]
+];
+let hrGlobalResults_=[],hrGlobalIndex_=0,hrGlobalEmployeeCache_=null,hrGlobalEmployeeSource_=null;
+function hrGlobalNormalize_(value){return String(value??"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();}
+function hrGlobalScore_(query,title,detail,keywords=""){
+  const q=hrGlobalNormalize_(query),t=hrGlobalNormalize_(title),d=hrGlobalNormalize_(detail),k=hrGlobalNormalize_(keywords);
+  if(!q)return 1;
+  if(q===t)return 120;
+  if(q===d)return 115;
+  if(t.startsWith(q))return 100;
+  if(d.startsWith(q))return 90;
+  const all=[t,d,k].join(" "),words=q.split(/\s+/);
+  if(!words.every(w=>all.includes(w)))return -1;
+  return t.includes(q)?80:d.includes(q)?70:k.includes(q)?60:40+words.filter(w=>t.includes(w)).length;
+}
+function hrGlobalAllowed_(target){
+  if(!state.token||refs.dashboardView.hidden||!target||target.hidden||target.disabled)return false;
+  if(target.classList.contains("admin-only")&&state.role!=="admin")return false;
+  // File Register viewer permission is enforced separately by the server.
+  // Do not advertise it to viewers through this additional navigation path.
+  if(target.id==="fileRegisterButton"&&state.role!=="admin")return false;
+  if(target.id==="hrCustomButton"&&!hrCustomAvailable_())return false;
+  return true;
+}
+function hrGlobalEmployeeItems_(){
+  if(hrGlobalEmployeeSource_===state.employees&&hrGlobalEmployeeCache_)return hrGlobalEmployeeCache_;
+  hrGlobalEmployeeSource_=state.employees;
+  hrGlobalEmployeeCache_=state.employees.filter(e=>String(e["Employee Code"]||"").trim()).map(e=>({kind:"employee",id:String(e["Employee Code"]),title:String(e["Employee Name"]||"Employee"),detail:[e["Employee Code"],e.Designation,e.Grp?"Group "+e.Grp:""].filter(Boolean).join(" · "),keywords:"employee staff"}));
+  return hrGlobalEmployeeCache_;
+}
+function hrGlobalItems_(query,category){
+  let rows=[];
+  if(category==="all"||category==="actions")rows.push(...hrGlobalCommands_.filter(([id])=>hrGlobalAllowed_(document.getElementById(id))).map(([id,title,keywords])=>({kind:"action",id,title,detail:"Dashboard action",keywords})));
+  if(category==="all"||category==="registers"){
+    rows.push(...hrGlobalRegisterNames_.filter(([id])=>{const el=document.querySelector('[data-service-mode="'+id+'"]');return el&&!el.hidden&&!el.disabled;}).map(([id,title,keywords])=>({kind:"register",id,title,detail:"Service register",keywords})));
+    rows.push(...Array.from(refs.reportType.options).filter(o=>!o.hidden&&!o.disabled).map(o=>({kind:"report",id:o.value,title:o.textContent.trim(),detail:"Report · configure and generate",keywords:"report statement print excel"})));
+  }
+  if((category==="all"||category==="employees")&&(query.trim()||category==="employees")&&state.attentionEmployeeLoadedAt)rows.push(...hrGlobalEmployeeItems_());
+  return rows.map((r,i)=>({...r,score:hrGlobalScore_(query,r.title,r.detail,r.keywords),order:i})).filter(r=>r.score>=0).sort((a,b)=>b.score-a.score||a.order-b.order);
+}
+function hrGlobalSearchReset_(){
+  hrGlobalResults_=[];hrGlobalIndex_=0;hrGlobalEmployeeCache_=null;hrGlobalEmployeeSource_=null;
+  const d=document.getElementById("hrGlobalSearchDialog");if(!d)return;
+  d.querySelector("[data-global-query]").value="";d.querySelector("[data-global-category]").value="all";d.querySelector("[data-global-results]").textContent="";d.querySelector("[data-global-status]").textContent="";
+  if(d.open)d.close();
+}
+function hrGlobalSearchOpen_(){
+  const d=document.getElementById("hrGlobalSearchDialog");
+  if(!d||!state.token||refs.dashboardView.hidden||state.inlineEditCode||refs.employeeDialog?.open)return;
+  if(document.querySelector("dialog[open]:not(#hrGlobalSearchDialog)"))return;
+  for(const id of ["hrHeaderMenu","hrDirectoryTools","hrQuickFilters"]){const el=document.getElementById(id);if(el)el.open=false;}
+  if(isMobileSidebarWidth())closeMobileSidebar();
+  if(!d.open){d.querySelector("[data-global-query]").value="";d.querySelector("[data-global-category]").value="all";d.showModal();}
+  hrGlobalSearchRender_();d.querySelector("[data-global-query]").focus();
+}
+function hrGlobalSearchRender_(){
+  const d=document.getElementById("hrGlobalSearchDialog");if(!d?.open||!state.token)return;
+  const q=d.querySelector("[data-global-query]").value,c=d.querySelector("[data-global-category]").value,all=hrGlobalItems_(q,c);
+  hrGlobalResults_=all.slice(0,30);hrGlobalIndex_=0;
+  const kinds={action:"Action",register:"Register",report:"Report",employee:"Employee"};
+  d.querySelector("[data-global-status]").textContent=all.length?(all.length>30?"Showing 30 of "+all.length+" matches. Refine your search.":all.length+" matching results."):"No matching results. Try a name, employee code or module.";
+  d.querySelector("[data-global-results]").innerHTML=hrGlobalResults_.map((row,i)=>'<button type="button" class="hr-global-result" data-global-result="'+i+'" aria-label="'+escapeAttribute(row.title+" — "+row.detail)+'"><span><strong>'+escapeHtml(row.title)+'</strong><small>'+escapeHtml(row.detail)+'</small></span><small class="hr-global-kind">'+kinds[row.kind]+'</small></button>').join("");
+  hrGlobalSelect_(0,false);
+}
+function hrGlobalSelect_(index,scroll){
+  const d=document.getElementById("hrGlobalSearchDialog"),buttons=Array.from(d.querySelectorAll("[data-global-result]"));
+  if(!buttons.length)return;
+  hrGlobalIndex_=Math.max(0,Math.min(index,buttons.length-1));buttons.forEach((b,i)=>b.classList.toggle("is-current",i===hrGlobalIndex_));
+  if(scroll)buttons[hrGlobalIndex_].scrollIntoView({block:"nearest"});
+}
+function hrGlobalExecute_(index){
+  const row=hrGlobalResults_[index],d=document.getElementById("hrGlobalSearchDialog");
+  if(!row||!d.open||!state.token||refs.dashboardView.hidden)return;
+  if(row.kind==="employee"){
+    const matches=state.employees.filter(e=>String(e["Employee Code"]||"")===row.id);
+    if(matches.length!==1){showToast("Employee code is missing or duplicated. Refresh and verify.",true);return;}
+    d.close();openEmployeeDetails(matches[0]);return;
+  }
+  if(row.kind==="action"){
+    const target=document.getElementById(row.id);if(!hrGlobalAllowed_(target))return;
+    d.close();target.click();return;
+  }
+  if(row.kind==="register"){
+    const target=document.querySelector('[data-service-mode="'+row.id+'"]');
+    if(!target||target.hidden||target.disabled)return;
+    d.close();document.getElementById("hrServiceButton").click();target.click();return;
+  }
+  if(row.kind==="report"){
+    const opt=Array.from(refs.reportType.options).find(o=>o.value===row.id&&!o.hidden&&!o.disabled);
+    if(!opt)return;
+    d.close();document.getElementById("reportsButton").click();refs.reportType.value=row.id;updateReportControls();refs.reportType.focus();
+  }
+}
+function hrGlobalSearchInit_(){
+  const d=document.getElementById("hrGlobalSearchDialog");if(!d)return;
+  const q=d.querySelector("[data-global-query]");document.getElementById("hrGlobalSearchButton").addEventListener("click",hrGlobalSearchOpen_);
+  q.addEventListener("input",hrGlobalSearchRender_);d.querySelector("[data-global-category]").addEventListener("change",hrGlobalSearchRender_);
+  d.addEventListener("click",e=>{const b=e.target.closest("[data-global-result]");if(b)hrGlobalExecute_(Number(b.dataset.globalResult));});
+  d.addEventListener("keydown",e=>{
+    if(e.target!==q)return;
+    if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();hrGlobalSelect_(hrGlobalIndex_+(e.key==="ArrowDown"?1:-1),true);}
+    else if(e.key==="Enter"){e.preventDefault();hrGlobalExecute_(hrGlobalIndex_);}
+  });
+  d.addEventListener("close",()=>{hrGlobalResults_=[];hrGlobalIndex_=0;q.value="";d.querySelector("[data-global-results]").textContent="";d.querySelector("[data-global-status]").textContent="";});
+}
+document.addEventListener("DOMContentLoaded",hrGlobalSearchInit_);
