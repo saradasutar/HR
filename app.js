@@ -4142,7 +4142,7 @@ function hrRegisterBuild_(mode,employees,today,fields=[],horizon=365){
     const groups=new Map();
     for(const e of employees){
       const group=String(e.Grp||"Not recorded").trim()||"Not recorded",designation=String(e.Designation||"Not recorded").trim()||"Not recorded";
-      const key=JSON.stringify([group,designation]);
+      const key=hrSanctionKey_(group,designation);
       if(!groups.has(key))groups.set(key,{group,designation,local:0,other:0,exited:0,unknown:0});
       const g=groups.get(key),status=strengthStatus(e);
       if(status==="Present")g.local++;
@@ -4153,7 +4153,7 @@ function hrRegisterBuild_(mode,employees,today,fields=[],horizon=365){
     const enabled=hrSanctionEnabled_(),keyFor=(g,d)=>hrSanctionKey_(g,d);
     if(enabled)for(const record of hrSanctionRecords_.values()){
       const existing=Array.from(groups.values()).some(g=>keyFor(g.group,g.designation)===keyFor(record.group,record.designation));
-      if(!existing)groups.set(JSON.stringify([record.group,record.designation]),{group:record.group,designation:record.designation,local:0,other:0,exited:0,unknown:0});
+      if(!existing)groups.set(keyFor(record.group,record.designation),{group:record.group,designation:record.designation,local:0,other:0,exited:0,unknown:0});
     }
     for(const [key,g] of groups){
       const record=enabled?hrSanctionRecords_.get(keyFor(g.group,g.designation)):null;
