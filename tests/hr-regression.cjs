@@ -1,7 +1,7 @@
 // Synthetic regression checks. No employee data, credentials, or network requests.
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
 const js=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8");
-const names=["toIsoDate","toIsoLocal","parseDate","hrProfileDate_","hrProfileMonths_","hrProfileDuration_","hrWorkParse_","hrWorkEncode_","hrWorkLabels_","hrAlertMatches_","hrTrustedApiOrigin_","hrTrustedApiMessage_","hrTrustedBackupUrl_","strengthStatus","isPresentStrengthStatus","hrIntegrityBuild_","csvEscape","hrAdminCsvSafe_","hrAdminReportSpec_","hrAttentionDays_"];
+const names=["toIsoDate","toIsoLocal","parseDate","hrProfileDate_","hrProfileMonths_","hrProfileDuration_","hrWorkParse_","hrWorkEncode_","hrWorkLabels_","hrAlertMatches_","hrTrustedApiOrigin_","hrTrustedApiMessage_","hrTrustedBackupUrl_","strengthStatus","hrRecordedStrength_","hrRetirementToday_","isPresentStrengthStatus","hrIntegrityBuild_","csvEscape","hrAdminCsvSafe_","hrAdminReportSpec_","hrAttentionDays_"];
 const context=vm.createContext({URL,console,STRENGTH_STATUSES:["Present","Relieved","Transferred","Retired","Present Oth Off","Relieved Oth Off","Transferred Oth Off","Retired Oth Off"]});
 for(const name of names){
   const match=js.match(new RegExp("^function "+name+"\\([^\\n]*\\) ?\\{[\\s\\S]*?^\\}","m"));
@@ -11,6 +11,12 @@ for(const name of names){
 const run=expression=>vm.runInContext(expression,context);
 const plain=expression=>JSON.parse(JSON.stringify(run(expression)));
 assert.equal(run('hrProfileDate_("2026-02-30")'),null);
+for(const [recorded,dor,expected] of [["Present","2026-12-05","Retired"],["Present Oth Off","2026-12-05","Retired Oth Off"],["Present","2026-12-06","Present"],["Present","2026-12-07","Present"],["Transferred","2026-12-05","Transferred"],["Relieved","2026-12-05","Relieved"],["Retired","2026-12-05","Retired"],["Present","","Present"],["Present","2026-02-30","Present"],["Present","05/12/2026","Retired"]]){
+  context.employee={"Strength Status":recorded,DoR:dor};context.expected=expected;
+  assert.equal(run('strengthStatus(employee,"2026-12-06")'),expected);
+  assert.equal(context.employee["Strength Status"],recorded,"Original employee status changed");
+}
+
 assert.equal(run('toIsoLocal(hrProfileDate_("29/02/2024"))'),"2024-02-29");
 assert.equal(run('hrProfileMonths_(hrProfileDate_("2020-12-06"),hrProfileDate_("2026-12-05"))'),71);
 assert.equal(run('hrAttentionDays_("2026-12-05",hrProfileDate_("2026-12-05"))'),0);
