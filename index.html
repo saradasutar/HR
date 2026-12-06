@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261206-simple-nav-1" as="script">
+  <link rel="preload" href="app.js?v=20261206-module-centre-1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -478,6 +478,28 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
 }
 }
 </style>
+<style id="hr-admin-centre">
+@media screen{
+#administrationDialog{width:min(720px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}
+#administrationDialog [hidden]{display:none!important}
+#administrationDialog .security-settings-body{max-height:65dvh;overflow:auto;display:block;padding:12px}
+#administrationDialog .hr-admin-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:10px}
+#administrationDialog .hr-admin-tabs button{border:1px solid #c5d9e1;background:#f6fafb;color:#31576a;border-radius:7px;padding:8px 4px;font-weight:700;min-height:38px}
+#administrationDialog .hr-admin-tabs button[aria-pressed=true]{background:#17566a;color:#fff;border-color:#17566a}
+#administrationDialog .hr-admin-statusbar{display:flex;gap:8px;align-items:center;justify-content:space-between;padding-bottom:8px;border-bottom:1px solid #d9e5eb;margin-bottom:8px}
+#administrationDialog .hr-admin-statusbar small{font-size:12px;color:#426270;overflow-wrap:anywhere}
+#administrationDialog .hr-admin-summary{font-weight:700;color:#173e51;margin:6px 0}
+#administrationDialog .hr-admin-hint{display:block;font-size:12px;line-height:1.5;color:#426270;margin:6px 0}
+#administrationDialog .hr-admin-module{display:grid;gap:8px;border:1px solid #c8d8de;border-radius:8px;padding:12px;margin-top:10px}
+#administrationDialog .hr-admin-module label{display:flex;align-items:center;gap:8px}
+#administrationDialog .hr-admin-capabilities{display:grid;gap:5px;margin-top:12px}
+#administrationDialog .hr-admin-capabilities>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border-bottom:1px solid #d9e5eb;font-size:12px}
+#administrationDialog .hr-admin-capabilities span{font-size:11px;text-align:right;color:#426270}
+#administrationDialog .hr-admin-capabilities span[data-state=active]{color:#16705f}
+#administrationDialog [data-admin-panel=security]>*{margin-bottom:10px}
+#administrationDialog [data-admin-panel=storage] button{margin-top:10px}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -528,7 +550,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.8.4</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.8.5</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -603,7 +625,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.8.4</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.8.5</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -1340,16 +1362,27 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   </dialog>
 
   <dialog id="administrationDialog" class="modal security-settings-modal">
-    <form id="securitySettingsForm" method="dialog">
-      <header class="modal-header"><div><p class="eyebrow accent">Administration</p><h2>Security settings</h2><p>Control the inactivity sign-out period for every dashboard user.</p></div><button class="modal-close" type="button" data-close-dialog="administrationDialog" aria-label="Close security settings">×</button></header>
+    <form id="securitySettingsForm" method="dialog" novalidate>
+      <header class="modal-header"><div><p class="eyebrow accent">Administration</p><h2>Administration Centre</h2><p>Manage optional facilities, access and storage.</p></div><button class="modal-close" type="button" data-close-dialog="administrationDialog" aria-label="Close security settings">×</button></header>
       <div class="security-settings-body">
+        <nav class="hr-admin-tabs" aria-label="Administration sections">
+          <button type="button" data-admin-tab="modules" aria-pressed="true">Modules</button>
+          <button type="button" data-admin-tab="security" aria-pressed="false">Security</button>
+          <button type="button" data-admin-tab="storage" aria-pressed="false">Storage</button>
+        </nav>
+        <div class="hr-admin-statusbar"><small data-admin-load-status role="status">Load server settings.</small><button type="button" class="soft-btn" data-admin-refresh>Refresh settings</button></div>
+        <section data-admin-panel="security" hidden>
         <section class="security-setting-card">
           <div class="security-setting-icon" aria-hidden="true">⏱</div>
           <div><span>Current automatic sign-out</span><strong id="currentSessionTimeout">30 minutes</strong><small>Applies to administrators and view-only users.</small></div>
         </section>
         <label class="security-timeout-field"><span>Sign out after inactivity</span><select id="sessionTimeoutMinutes" required><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30" selected>30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select><small>A warning appears one minute before sign-out. Clicking, typing, scrolling or touching resets the timer.</small></label>
         <div class="security-behaviour-note"><strong>Closing protection remains active</strong><span>Leaving or closing this dashboard ends the session. Reopening always requires login.</span></div>
-        <label class="security-timeout-field"><span>Viewer File Register access</span><input id="viewerFileRegisterEnabled" type="checkbox"><small>Administrator-controlled. Requires backend v1.6.8; off by default.</small></label>
+        </section>
+        <section data-admin-panel="modules">
+        <p class="hr-admin-summary" data-admin-summary>Loading optional modules…</p>
+        <p class="hr-admin-hint">Only activate monitoring that your office needs. Changes are saved individually; disabling a module does not delete records.</p>
+        <section class="hr-admin-module"><strong>File Register — viewer access</strong><label><input id="viewerFileRegisterEnabled" type="checkbox" disabled> Allow view-only users to access the File Register</label><button type="button" class="soft-btn" data-admin-save-viewer disabled>Apply access setting</button></section>
         <section class="hr-sanction-setting hr-review-setting"><strong>Configurable administrative registers</strong><small id="hrCustomSettingsStatus" role="status">Requires unified backend v1.6.12.</small><button id="hrCustomSettingsButton" type="button" class="soft-btn" disabled>Manage custom registers</button></section>
         <section id="hrSanctionSetting" class="hr-sanction-setting">
           <strong>Optional sanctioned-strength module</strong>
@@ -1372,10 +1405,20 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <span role="status">Requires backend v1.6.11.</span>
           <button type="button" class="soft-btn" disabled>Apply APAR setting</button>
         </section>
-        <label class="security-timeout-field"><span>File Register Google Sheet link</span><input id="fileRegisterSpreadsheetUrl" type="url" placeholder="Paste Google Sheet link; leave blank to use HR spreadsheet"><small>The Apps Script owner must have Editor access. A tab named File Register is created automatically.</small></label>
+        <div class="hr-admin-capabilities">
+          <div><strong>Permanent work history</strong><span data-admin-archive>Checking</span></div>
+          <div><strong>Custom register builder</strong><span data-admin-custom>Checking</span></div>
+          <div><strong>Verified backup &amp; recovery</strong><span data-admin-backup>Checking</span></div>
+        </div>
+        <small class="hr-admin-hint">These three indicators describe backend capabilities, not activation switches. Each custom register is enabled separately.</small>
+        </section>
+        <section data-admin-panel="storage" hidden>
+        <label class="security-timeout-field"><span>File Register Google Sheet link</span><input id="fileRegisterSpreadsheetUrl" type="url" placeholder="Paste Google Sheet link; leave blank to use HR spreadsheet"><small>The Apps Script owner must have Editor access. A tab named File Register is created automatically. Changing the link does not migrate existing records.</small></label>
+        <button type="button" class="soft-btn" data-admin-save-file disabled>Save storage location</button>
+        </section>
       </div>
       <p id="securitySettingsError" class="form-error security-settings-error" role="alert"></p>
-      <footer class="modal-footer"><button class="soft-btn" type="button" data-close-dialog="administrationDialog">Cancel</button><button id="saveSecuritySettingsButton" class="primary-btn" type="submit"><span>Save security setting</span></button></footer>
+      <footer class="modal-footer"><button class="soft-btn" type="button" data-admin-close data-close-dialog="administrationDialog">Close</button><button id="saveSecuritySettingsButton" class="primary-btn" type="submit" hidden disabled><span>Save security setting</span></button></footer>
     </form>
   </dialog>
 
@@ -1418,8 +1461,8 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261206-simple-nav-1"></script>
-  <script src="app.js?v=20261206-simple-nav-1"></script>
+  <script src="hr-xlsx.js?v=20261206-module-centre-1"></script>
+  <script src="app.js?v=20261206-module-centre-1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
