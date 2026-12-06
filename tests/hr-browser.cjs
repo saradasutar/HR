@@ -78,7 +78,9 @@ async function run(browser,port,role,viewport){
       if(await shortcut.count()){await shortcut.click();return;}
       if(!await page.locator("#"+id).isVisible())await page.locator("#sidebarToggle").click();
     }
-    await page.locator("#"+id).click();
+    const target=page.locator("#"+id);
+    if(await target.evaluate(el=>Boolean(el.closest("#hrSecondaryNav:not([open])"))))await page.locator("#hrSecondaryNav > summary").click();
+    await target.click();
   }
   await launch("hrWorkButton");await visible(page,"#hrWorkDialog");
   await page.locator("#hrWorkDialog [data-work-results]").getByText("Synthetic deadline",{exact:true}).waitFor();
