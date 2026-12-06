@@ -19,3 +19,5 @@ jobs:
         run: node --check app.js
       - name: Synthetic HR regression tests
         run: node tests/hr-regression.cjs
+      - name: Native Excel workbook validation
+        run: node --check hr-xlsx.js && node tests/hr-xlsx.cjs
