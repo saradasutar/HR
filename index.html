@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261205-history-2" as="script">
+  <link rel="preload" href="app.js?v=20261206-optional-strength-1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -382,6 +382,18 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
 #hrWorkDialog [data-work-matches]{font-size:12px;color:#426270;flex:1 1 170px}
 #hrWorkDialog [data-work-refresh][hidden]{display:none!important}
 }</style>
+<style id="hr-optional-strength-v1">@media screen{
+#hrSanctionSetting{display:grid;gap:8px;padding:12px;border:1px solid #c8d8de;border-radius:8px;margin-top:10px}
+#hrSanctionSetting label{display:flex;gap:8px;align-items:center}
+#hrSanctionSetting small,#hrSanctionSetting [role=status]{font-size:12px;color:#426270}
+.hr-sanction-tools{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.hr-sanction-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;border:1px solid #cadce0;border-radius:8px;margin:8px 0}
+.hr-sanction-form h3,.hr-sanction-wide{grid-column:1/-1}
+.hr-sanction-form label{display:grid;gap:5px;font-size:12px}
+.hr-sanction-form input{min-width:0;width:100%;min-height:34px}
+[data-sanction-tools][hidden],[data-sanction-form][hidden],[data-service-clear-sanction][hidden]{display:none!important}
+@media(max-width:550px){.hr-sanction-form{grid-template-columns:1fr}}
+}</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -432,7 +444,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.7.6</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.7.7</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -501,7 +513,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.7.6</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.7.7</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -730,7 +742,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
       <div class="hr-service-body">
         <nav class="hr-service-tabs" aria-label="Select service register">
           <button type="button" data-service-mode="retirement" aria-pressed="true">Retirement</button>
-          <button type="button" data-service-mode="strength" aria-pressed="false">Strength &amp; vacancy planning</button>
+          <button type="button" data-service-mode="strength" aria-pressed="false">Working strength</button>
           <button type="button" data-service-mode="sensitive" aria-pressed="false">Post sensitivity</button>
           <button type="button" data-service-mode="macp" aria-pressed="false">MACP records</button>
           <button type="button" data-service-mode="apar" aria-pressed="false">APAR records</button>
@@ -744,6 +756,19 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <button type="button" class="soft-btn" data-service-clear-sanction title="Clear unsaved sanctioned-strength inputs">Clear planning inputs</button>
           <button type="button" class="soft-btn" data-service-export>Export CSV</button>
         </div>
+        <div data-sanction-tools class="hr-sanction-tools" hidden>
+          <button type="button" class="soft-btn" data-sanction-refresh>Refresh sanctioned figures</button>
+          <button type="button" class="primary-btn" data-sanction-add>Add sanctioned designation</button>
+        </div>
+        <form data-sanction-form class="hr-sanction-form" hidden>
+          <h3>Record approved sanctioned posts</h3>
+          <label>Group<input name="group" required maxlength="100"></label>
+          <label>Designation<input name="designation" required maxlength="200"></label>
+          <label>Sanctioned local posts<input name="sanctioned" type="number" min="0" max="1000000" step="1" required></label>
+          <label>Effective date<input name="effective" type="date" required></label>
+          <label class="hr-sanction-wide">Sanction order / reference<input name="reference" maxlength="500" required></label>
+          <div class="hr-sanction-wide"><button type="button" class="soft-btn" data-sanction-cancel>Cancel</button> <button type="submit" class="primary-btn">Save revision</button></div>
+        </form>
         <div data-service-fields class="hr-service-fields" hidden></div>
         <p data-service-summary class="hr-service-summary" aria-live="polite"></p>
         <div class="hr-service-results" data-service-results tabindex="0" aria-label="Service register results; scroll horizontally to view columns"></div>
@@ -880,7 +905,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
               <option value="all">Complete employee list</option>
               <optgroup label="Establishment statements">
                 <option value="admin-strength">Group &amp; designation-wise working strength</option>
-                <option value="admin-vacancy">Sanctioned strength planning</option>
+                <option value="admin-vacancy" hidden disabled>Sanctioned strength planning</option>
                 <option value="admin-retirement">Retirement review — next 12 months</option>
                 <option value="admin-sensitive">Post classification &amp; office tenure</option>
                 <option value="admin-record-check">Employee record verification</option>
@@ -1177,6 +1202,13 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
         <label class="security-timeout-field"><span>Sign out after inactivity</span><select id="sessionTimeoutMinutes" required><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30" selected>30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select><small>A warning appears one minute before sign-out. Clicking, typing, scrolling or touching resets the timer.</small></label>
         <div class="security-behaviour-note"><strong>Closing protection remains active</strong><span>Leaving or closing this dashboard ends the session. Reopening always requires login.</span></div>
         <label class="security-timeout-field"><span>Viewer File Register access</span><input id="viewerFileRegisterEnabled" type="checkbox"><small>Administrator-controlled. Requires backend v1.6.8; off by default.</small></label>
+        <section id="hrSanctionSetting" class="hr-sanction-setting">
+          <strong>Optional sanctioned-strength module</strong>
+          <label><input type="checkbox" disabled> Enable sanctioned-strength and vacancy management</label>
+          <small>Off by default. Enable only if this office needs the additional register. Turning it off retains all approved figures and revisions.</small>
+          <span data-sanction-setting-status role="status">Requires unified backend v1.6.10.</span>
+          <button type="button" class="soft-btn" disabled>Apply module setting</button>
+        </section>
         <label class="security-timeout-field"><span>File Register Google Sheet link</span><input id="fileRegisterSpreadsheetUrl" type="url" placeholder="Paste Google Sheet link; leave blank to use HR spreadsheet"><small>The Apps Script owner must have Editor access. A tab named File Register is created automatically.</small></label>
       </div>
       <p id="securitySettingsError" class="form-error security-settings-error" role="alert"></p>
@@ -1224,7 +1256,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="app.js?v=20261205-history-2"></script>
+  <script src="app.js?v=20261206-optional-strength-1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
