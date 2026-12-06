@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.7.7",
+    FRONTEND_VERSION: "1.7.8",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -532,6 +532,8 @@ function applyEmployeePayload(e, t = {}) {
   if (!Array.isArray(e && e.employees) || e.employees.some(row => !row || typeof row !== "object" || Array.isArray(row))) throw Object.assign(new Error("The backend response did not contain an employee list."), {
     code: "INVALID_RESPONSE"
   });
+  state.personnelReviewAvailable = e.personnelReviewAvailable === true;
+  hrReviewApplySettings_(e.personnelReviewSettings||{});
   state.workArchiveEnabled = e.workArchiveEnabled === true;
   state.sanctionedModuleAvailable = e.sanctionedModuleAvailable === true;
   state.sanctionedModuleEnabled = e.sanctionedModuleEnabled === true;
@@ -3722,6 +3724,7 @@ async function openAdministrationSettings() {
     refs.securitySettingsError.textContent = "", refs.sessionTimeoutMinutes.value = String(normalizeSessionTimeoutMinutes(state.sessionTimeoutMinutes)), refs.administrationDialog.showModal();
     hrSanctionVisibility_();
     if(state.sanctionedModuleAvailable)hrSanctionSettingLoad_();
+    hrReviewVisibility_();if(state.personnelReviewAvailable)hrReviewSettingsLoad_();
     try {
       applySessionTimeoutResponse(await apiRequest("getSecuritySettings", {})), refs.sessionTimeoutMinutes.value = String(state.sessionTimeoutMinutes);
       const e = await apiRequest("getFileRegisterSettings", {});
@@ -4128,6 +4131,7 @@ let hrRegisterHeaders_=[];
 let hrRegisterSanction_=new Map();
 let hrRegisterMode_="retirement";
 function hrRegisterReset_(){
+  hrReviewReset_();
   hrSanctionReset_();
   hrRegisterRows_=[];hrRegisterHeaders_=[];hrRegisterSanction_.clear();hrRegisterMode_="retirement";
   const d=document.getElementById("hrServiceDialog");
@@ -4199,7 +4203,12 @@ function hrRegisterBuild_(mode,employees,today,fields=[],horizon=365){
 function hrRegisterRender_(){
   const d=document.getElementById("hrServiceDialog");
   if(!d||!d.open||!state.token||refs.dashboardView.hidden)return;
+  if(["macp","apar"].includes(hrRegisterMode_)&&!hrReviewEnabled_(hrRegisterMode_))hrRegisterMode_="retirement";
   const mode=hrRegisterMode_,loaded=Boolean(state.attentionEmployeeLoadedAt);
+  const reviewMode=["macp","apar"].includes(mode);
+  d.querySelector("[data-review-tools]").hidden=!reviewMode;
+  if(!reviewMode)d.querySelector("[data-review-form]").hidden=true;
+  if(reviewMode){hrReviewRender_(d,mode);return;}
   const status=d.querySelector("[data-service-status]"),fieldsBox=d.querySelector("[data-service-fields]"),horizonBox=d.querySelector("[data-service-horizon-wrap]");
   horizonBox.hidden=mode!=="retirement";
   fieldsBox.hidden=!["macp","apar"].includes(mode);
@@ -4229,7 +4238,7 @@ function hrRegisterRender_(){
 function hrRegisterFields_(){
   const d=document.getElementById("hrServiceDialog"),box=d.querySelector("[data-service-fields]");
   box.textContent="";
-  if(!["macp","apar"].includes(hrRegisterMode_))return;
+  if(!["macp","apar"].includes(hrRegisterMode_)||hrReviewEnabled_(hrRegisterMode_))return;
   const fields=state.columns.filter(field=>!CORE_COLUMNS.includes(field)&&!isCompletedWorkHistoryColumn(field)&&!isPendingWorkColumn(field));
   const legend=document.createElement("p");legend.textContent="Choose relevant existing custom columns. If none exist, use Manage columns to create and populate appropriate source fields.";box.append(legend);
   for(const field of fields){
@@ -4273,7 +4282,7 @@ function hrRegisterInit_(){
   d.addEventListener("click",event=>{
     if(!state.token||refs.dashboardView.hidden)return;
     const mode=event.target.closest("[data-service-mode]");
-    if(mode){hrRegisterMode_=mode.dataset.serviceMode;d.querySelector("[data-service-search]").value="";d.querySelector("[data-sanction-form]").hidden=true;hrRegisterFields_();hrRegisterRender_();if(hrRegisterMode_==="strength"&&hrSanctionEnabled_())hrSanctionLoad_();return;}
+    if(mode){if(["macp","apar"].includes(mode.dataset.serviceMode)&&!hrReviewEnabled_(mode.dataset.serviceMode))return;hrRegisterMode_=mode.dataset.serviceMode;d.querySelector("[data-service-search]").value="";d.querySelector("[data-sanction-form]").hidden=true;d.querySelector("[data-review-form]").hidden=true;hrRegisterFields_();hrRegisterRender_();if(hrRegisterMode_==="strength"&&hrSanctionEnabled_())hrSanctionLoad_();if(hrReviewEnabled_(hrRegisterMode_))hrReviewLoad_(hrRegisterMode_);return;}
     if(event.target.closest("[data-service-fr56]")){const button=document.getElementById("fr56Open");if(button&&!button.hidden&&!button.disabled){d.close();button.click();}return;}
     if(event.target.closest("[data-service-clear-sanction]")){hrRegisterSanction_.clear();hrRegisterRender_();return;}
     const open=event.target.closest("[data-service-open]");if(!open)return;
@@ -4866,3 +4875,83 @@ function hrSanctionInit_(){
   hrSanctionVisibility_();
 }
 document.addEventListener("DOMContentLoaded",hrSanctionInit_);
+
+
+/* Independently opt-in MACP/APAR registers; recorded targets only, no eligibility inference. */
+let hrReviewSettings_={macp:false,apar:false},hrReviewRecords_={macp:null,apar:null},hrReviewBusy_=false,hrReviewGeneration_=0;
+const hrReviewStatuses_={macp:["Not reviewed","Under review","Action required","Processed","Granted","Not applicable"],apar:["Not initiated","Awaiting reporting","Awaiting review","Awaiting acceptance","Completed","Not applicable"]};
+function hrReviewEnabled_(kind){return Boolean(state.token&&state.role==="admin"&&state.personnelReviewAvailable&&hrReviewSettings_[kind]===true);}
+function hrReviewApplySettings_(settings){
+  for(const kind of ["macp","apar"]){hrReviewSettings_[kind]=settings[kind]===true;if(!hrReviewSettings_[kind])hrReviewRecords_[kind]=null;}
+  hrReviewVisibility_();
+}
+function hrReviewVisibility_(){
+  for(const kind of ["macp","apar"]){
+    const tab=document.querySelector('[data-service-mode="'+kind+'"]');if(tab){tab.hidden=!hrReviewEnabled_(kind);tab.disabled=!hrReviewEnabled_(kind);}
+    const setting=document.querySelector('[data-review-setting="'+kind+'"]');if(setting){const available=Boolean(state.token&&state.role==="admin"&&state.personnelReviewAvailable);setting.querySelector("input").checked=hrReviewEnabled_(kind);setting.querySelector("input").disabled=!available||hrReviewBusy_;setting.querySelector("button").disabled=!available||hrReviewBusy_;setting.querySelector("[role=status]").textContent=available?(hrReviewEnabled_(kind)?"Enabled":"Disabled — records retained"):"Requires backend v1.6.11.";}
+  }
+}
+function hrReviewReset_(){hrReviewGeneration_++;hrReviewBusy_=false;state.personnelReviewAvailable=false;hrReviewSettings_={macp:false,apar:false};hrReviewRecords_={macp:null,apar:null};const f=document.querySelector("[data-review-form]");if(f){f.reset();f.elements.code.textContent="";f.hidden=true;}hrReviewVisibility_();}
+async function hrReviewSettingsLoad_(){const token=state.token;try{const r=await apiRequest("getPersonnelReviewSettings",{});if(token===state.token)hrReviewApplySettings_(r);}catch(e){if(token===state.token)showToast(friendlyError(e),true);}}
+async function hrReviewSet_(kind){
+  const el=document.querySelector('[data-review-setting="'+kind+'"]'),token=state.token;
+  if(!token||state.role!=="admin"||!state.personnelReviewAvailable||hrReviewBusy_)return;
+  const enabled=el.querySelector("input").checked;if(!confirm((enabled?"Enable ":"Disable ")+kind.toUpperCase()+" monitoring? Existing records will be retained.")){hrReviewVisibility_();return;}
+  hrReviewBusy_=true;el.querySelector("button").disabled=true;
+  try{const r=await apiRequest("setPersonnelReviewModule",{kind,enabled});if(token===state.token){hrReviewApplySettings_(r);showToast(kind.toUpperCase()+" module "+(enabled?"enabled.":"disabled; records retained."));}}
+  catch(e){if(token===state.token)showToast(friendlyError(e),true);}
+  finally{if(token===state.token){hrReviewBusy_=false;hrReviewVisibility_();}}
+}
+async function hrReviewLoad_(kind){
+  if(!hrReviewEnabled_(kind)||hrReviewBusy_)return;const token=state.token,generation=++hrReviewGeneration_;hrReviewBusy_=true;
+  try{const r=await apiRequest("getPersonnelReviewRecords",{kind});if(token===state.token&&generation===hrReviewGeneration_){if(!Array.isArray(r.records))throw Error("Invalid register response.");hrReviewRecords_[kind]=r.records;}}
+  catch(e){if(token===state.token){if(e.code==="MODULE_DISABLED"){hrReviewSettings_[kind]=false;hrReviewRecords_[kind]=null;hrReviewVisibility_();}showToast(friendlyError(e),true);}}
+  finally{if(token===state.token&&generation===hrReviewGeneration_){hrReviewBusy_=false;hrRegisterRender_();}}
+}
+function hrReviewRender_(d,kind){
+  const records=hrReviewRecords_[kind],loaded=Array.isArray(records),search=d.querySelector("[data-service-search]").value.trim().toLowerCase(),filter=d.querySelector("[data-review-filter]").value,today=isoToday();
+  const closed=r=>["Granted","Completed","Not applicable"].includes(r.status);
+  const past=r=>Boolean(r.target&&r.target<today&&!closed(r));
+  d.querySelector("[data-service-status]").textContent=(loaded?"Latest recorded revisions. ":"Register not loaded. Use Refresh. ")+"Target dates are manually recorded; no MACP eligibility or APAR statutory deadline is inferred.";
+  d.querySelector("[data-service-horizon-wrap]").hidden=true;d.querySelector("[data-service-fields]").hidden=true;d.querySelector("[data-sanction-tools]").hidden=true;d.querySelector("[data-sanction-form]").hidden=true;d.querySelector("[data-service-clear-sanction]").hidden=true;
+  d.querySelector("[data-review-add]").disabled=!loaded||hrReviewBusy_;
+  d.querySelector("[data-review-refresh]").disabled=hrReviewBusy_;
+  hrRegisterHeaders_=["Employee","Code","Designation",kind==="macp"?"MACP stage":"Reporting year","Recorded status","Target date","Target check","Order / reference","Remarks","Updated at IST","Updated by"];
+  hrRegisterRows_=(records||[]).filter(r=>(filter==="all"||filter==="past"&&past(r)||filter==="open"&&!closed(r)||filter==="closed"&&closed(r))&&(!search||Object.values(r).join(" ").toLowerCase().includes(search))).sort((a,b)=>Number(past(b))-Number(past(a))||String(a.target||"9999").localeCompare(String(b.target||"9999"))||a.name.localeCompare(b.name)).map(r=>({review:r,cells:[r.name,r.code,r.designation,r.period,r.status,r.target||"",past(r)?"Past recorded target":closed(r)?"Closed / not applicable":r.target?"Open target":"No target",r.reference,r.remarks,r.recordedAt,r.recordedBy]}));
+  d.querySelector("[data-service-summary]").textContent=loaded?hrRegisterRows_.length+" matching / "+records.length+" records · "+records.filter(past).length+" past recorded targets":"Register not loaded";
+  d.querySelector("[data-service-results]").innerHTML=hrRegisterRows_.length?'<table><thead><tr><th>Sl No.</th>'+hrRegisterHeaders_.map(h=>'<th>'+escapeHtml(h)+'</th>').join("")+'<th>Action</th></tr></thead><tbody>'+hrRegisterRows_.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+r.cells.map(v=>'<td>'+escapeHtml(v||"—")+'</td>').join("")+'<td><button type="button" data-review-edit="'+i+'">Update</button></td></tr>').join("")+'</tbody></table>':'<p class="hr-service-empty">'+(loaded?"No matching recorded cases. Add a record to begin.":"Refresh to load the register.")+'</p>';
+  d.querySelector("[data-service-export]").disabled=!loaded||!hrRegisterRows_.length;
+  d.querySelectorAll("[data-service-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.serviceMode===kind)));
+}
+function hrReviewEdit_(record){
+  const kind=hrRegisterMode_;if(!hrReviewEnabled_(kind)||!Array.isArray(hrReviewRecords_[kind])||hrReviewBusy_)return;
+  const f=document.querySelector("[data-review-form]");f.reset();f.dataset.kind=kind;f.dataset.revision=record?.revision||"";
+  f.elements.code.innerHTML='<option value="">Choose employee</option>'+state.employees.filter(e=>e["Employee Code"]).map(e=>'<option value="'+escapeAttribute(e["Employee Code"])+'">'+escapeHtml(e["Employee Name"]+" · "+e["Employee Code"])+'</option>').join("");
+  f.elements.code.disabled=Boolean(record);
+  if(record&&!Array.from(f.elements.code.options).some(o=>o.value===record.code))f.elements.code.add(new Option(record.name+" · "+record.code,record.code));
+  f.elements.code.value=record?.code||"";
+  f.querySelector("[data-review-period-label]").textContent=kind==="macp"?"MACP stage (1, 2 or 3)":"Reporting year (YYYY-YYYY)";
+  f.elements.period.pattern=kind==="macp"?"[123]":"[0-9]{4}-[0-9]{4}";f.elements.period.placeholder=kind==="macp"?"1":"2026-2027";f.elements.period.value=record?.period||"";f.elements.period.readOnly=Boolean(record);
+  f.elements.status.replaceChildren(...hrReviewStatuses_[kind].map(s=>new Option(s,s)));f.elements.status.value=record?.status||hrReviewStatuses_[kind][0];
+  f.elements.target.value=record?.target||"";f.elements.reference.value=record?.reference||"";f.elements.remarks.value=record?.remarks||"";f.hidden=false;f.elements.status.focus();
+}
+async function hrReviewSave_(event){
+  event.preventDefault();const f=event.currentTarget,kind=f.dataset.kind,token=state.token;if(!hrReviewEnabled_(kind)||hrReviewBusy_||!f.reportValidity())return;
+  const data={kind,revision:f.dataset.revision||"",code:f.elements.code.value,period:f.elements.period.value.trim(),status:f.elements.status.value,target:f.elements.target.value,reference:f.elements.reference.value.trim(),remarks:f.elements.remarks.value.trim()};
+  hrReviewBusy_=true;const b=f.querySelector('[type="submit"]');b.disabled=true;
+  try{const r=await apiRequest("savePersonnelReviewRecord",data);if(token!==state.token)return;if(!Array.isArray(r.records))throw Error("Invalid register response.");hrReviewRecords_[kind]=r.records;f.hidden=true;showToast(kind.toUpperCase()+" revision saved.");}
+  catch(e){if(token===state.token)showToast(friendlyError(e),true);}
+  finally{if(token===state.token){hrReviewBusy_=false;b.disabled=false;hrRegisterRender_();}}
+}
+function hrReviewInit_(){
+  const d=document.getElementById("hrServiceDialog"),f=d?.querySelector("[data-review-form]");if(!d||!f)return;
+  for(const kind of ["macp","apar"])document.querySelector('[data-review-setting="'+kind+'"] button')?.addEventListener("click",()=>hrReviewSet_(kind));
+  d.querySelector("[data-review-refresh]").addEventListener("click",()=>hrReviewLoad_(hrRegisterMode_));
+  d.querySelector("[data-review-add]").addEventListener("click",()=>hrReviewEdit_(null));
+  d.querySelector("[data-review-filter]").addEventListener("change",hrRegisterRender_);
+  f.addEventListener("submit",hrReviewSave_);f.querySelector("[data-review-cancel]").addEventListener("click",()=>{f.hidden=true;});
+  d.addEventListener("click",e=>{const b=e.target.closest("[data-review-edit]");if(b)hrReviewEdit_(hrRegisterRows_[Number(b.dataset.reviewEdit)]?.review);});
+  d.addEventListener("close",()=>{f.reset();f.elements.code.textContent="";f.hidden=true;});
+  hrReviewVisibility_();
+}
+document.addEventListener("DOMContentLoaded",hrReviewInit_);
