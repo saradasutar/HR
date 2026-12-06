@@ -16,7 +16,8 @@ const columns=["Sl No.","Employee Name","Employee Code","Designation","Grp","DoB
 const employee={"Sl No.":"1","Employee Name":"Synthetic Employee","Employee Code":"TEST-001","Designation":"Test Officer","Grp":"B","DoB":"1966-12-05","DoR":day(0),"Cat":"UR","DoJ Govt":"1990-01-01","DoJ in Current Office":"2024-01-01","AGE":"60","Strength Status":"Present","Post Sensitivity":"Non-Sensitive","Pending Work":"Synthetic deadline [HRW1;P=H;S=I;D="+day(-1)+"]","Completed Work History":"Completed sample"};
 const bootstrap={version:"1.6.8",employees:[employee],columns,customColumns:[{key:"Pending Work",label:"Pending Work"},{key:"Completed Work History",label:"Completed Work History"}],columnLabels:{},sessionTimeoutMinutes:30};
 async function mock(page,port,role){
-  const authorizedBootstrap={...bootstrap,customRegistersAvailable:role==="admin",sanctionedModuleAvailable:role==="admin",sanctionedModuleEnabled:false,personnelReviewAvailable:role==="admin",personnelReviewSettings:{macp:false,apar:false}};
+  let layout={revision:"default",nav:["hrAttentionButton","hrWorkButton","workDiaryButton","hrServiceButton","reportsButton","stickyNotesButton","fileRegisterButton","fr56Open","hrCustomButton","hrHealthButton"],pinned:5,cards:["total","present","present-sensitive","present-nonsensitive","retiring-24","group-B"],showAlerts:true,showQuickDiary:true};
+  const authorizedBootstrap={...bootstrap,workspaceLayout:layout,workspaceLayoutAvailable:role==="admin",customRegistersAvailable:role==="admin",sanctionedModuleAvailable:role==="admin",sanctionedModuleEnabled:false,personnelReviewAvailable:role==="admin",personnelReviewSettings:{macp:false,apar:false}};
   let definitions=[],records=[],sanctioned=false,review={macp:false,apar:false},viewer=false,storage="",timeout=30;const writes=[];
   await page.route("**/*",async route=>{
     const url=new URL(route.request().url());
@@ -29,6 +30,8 @@ async function mock(page,port,role){
     if(role==="admin"){
       const input=request.data||{};
       if(/^(saveSecuritySettings|saveHRModulePermissions|saveFileRegisterSettings|setSanctionedModule|setPersonnelReviewModule)$/.test(request.action))writes.push(request.action);
+      if(request.action==="getWorkspaceLayout")data={layout};
+      if(request.action==="saveWorkspaceLayout"){layout={...input,revision:"saved-layout"};authorizedBootstrap.workspaceLayout=layout;data={saved:true,layout};}
       if(request.action==="getSanctionedModule")data={enabled:sanctioned,available:true};
       if(request.action==="setSanctionedModule"){sanctioned=input.enabled;data={enabled:sanctioned,available:true};}
       if(request.action==="getPersonnelReviewSettings")data={...review};
@@ -167,6 +170,15 @@ async function run(browser,port,role,viewport){
     page.once("dialog",d=>d.accept());await admin.locator("[data-admin-save-file]").click();await page.waitForFunction(()=>!document.querySelector("[data-admin-refresh]").disabled);
     assert.equal(await admin.locator("#fileRegisterSpreadsheetUrl").inputValue(),"https://docs.google.com/spreadsheets/d/SYNTHETIC_FILE_ID/edit");
     assert.deepEqual(writes,["setSanctionedModule","setPersonnelReviewModule","saveHRModulePermissions","saveSecuritySettings","saveFileRegisterSettings"]);
+    await admin.locator("[data-admin-tab=layout]").click();
+    await admin.locator("[data-layout-pinned]").selectOption("2");
+    await admin.locator("[data-layout-move=\"1\"][data-direction=\"-1\"]").click();
+    await admin.locator("[data-layout-alerts]").uncheck();
+    page.once("dialog",d=>d.accept());await admin.locator("[data-layout-save]").click();
+    await page.waitForFunction(()=>document.querySelector("#dashboardView").dataset.officeAlerts==="false"&&!document.querySelector("[data-admin-refresh]").disabled);
+    assert.deepEqual(await page.locator("#hrPrimaryNav > button").evaluateAll(els=>els.map(e=>e.id)),["hrWorkButton","hrAttentionButton"]);
+    assert.equal(await page.locator("#hrSecondaryNav #reportsButton").count(),1);
+    assert.equal(await page.locator("#hrAlertStrip").isVisible(),false);
     await close(page,"administrationDialog");
   }
   await page.locator("#logoutButton").click();await visible(page,"#loginView");
