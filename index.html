@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261206-workspace-layout-1" as="script">
+  <link rel="preload" href="app.js?v=20261206-service-profile-1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -523,6 +523,36 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
 @media(max-width:480px){#administrationDialog .hr-layout-cards{grid-template-columns:1fr}}
 }
 </style>
+<style id="hr-service-profile-print">
+#hrServicePrintArea{display:none}
+@media screen{
+#employeeDetailsDialog .modal-footer{display:flex;flex-wrap:wrap;gap:7px}
+#employeeDetailsDialog #hrPrintServiceProfile{min-height:36px}
+}
+@media print{
+body.printing-service-profile{margin:0!important;padding:0!important;color:#111!important;background:#fff!important}
+body.printing-service-profile>:not(#hrServicePrintArea){display:none!important}
+body.printing-service-profile #hrServicePrintArea{display:block!important;page:hrServiceProfile;color:#111!important;background:#fff!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;font:10pt/1.35 Arial,sans-serif;overflow:visible!important}
+body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-shadow:none!important;text-shadow:none!important}
+#hrServicePrintArea .hr-sp-heading{text-align:center;border-bottom:1.5pt solid #222;padding-bottom:3mm;margin-bottom:4mm}
+#hrServicePrintArea .hr-sp-heading p{font-size:9pt;margin:0}
+#hrServicePrintArea h1{font-size:18pt;line-height:1.2;margin:2mm 0}
+#hrServicePrintArea .hr-sp-identity{border:1px solid #444;padding:2.5mm 3mm;display:flex;justify-content:space-between;align-items:center;gap:3mm;margin-bottom:3mm;break-inside:avoid}
+#hrServicePrintArea .hr-sp-identity h2{font-size:13pt;margin:0;overflow-wrap:anywhere}
+#hrServicePrintArea .hr-sp-identity p{font-size:10pt;font-weight:bold;margin:0}
+#hrServicePrintArea section{margin:0 0 3mm;break-inside:avoid}
+#hrServicePrintArea h3{font-size:11pt;margin:0 0 1.6mm;font-weight:700;border-bottom:1px solid #aaa;padding-bottom:1mm;break-after:avoid}
+#hrServicePrintArea table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5pt}
+#hrServicePrintArea table th,#hrServicePrintArea table td{position:static!important;white-space:normal!important;overflow-wrap:anywhere;text-align:left;vertical-align:top;background:#fff!important;border:1px solid #aaa;padding:1.4mm 2mm}
+#hrServicePrintArea table th[scope=row]{width:44%;font-weight:600}
+#hrServicePrintArea thead{display:table-header-group}
+#hrServicePrintArea tr{break-inside:avoid}
+#hrServicePrintArea .hr-sp-note,#hrServicePrintArea .hr-sp-review li{font-size:8.5pt;line-height:1.35;margin:1.5mm 0}
+#hrServicePrintArea .hr-sp-review ul{padding-left:5mm;margin:0}
+#hrServicePrintArea .hr-sp-footer{border-top:1px solid #666;padding-top:2mm;font-size:8pt;break-inside:avoid}
+#hrServicePrintArea .hr-sp-footer p{margin:0 0 1.2mm}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -573,7 +603,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.8.6</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.8.7</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -648,7 +678,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.8.6</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.8.7</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -1012,6 +1042,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
       <div id="employeeDetailsContent" class="details-content"></div>
       <footer class="modal-footer">
         <button class="soft-btn" type="button" data-close-dialog="employeeDetailsDialog">Close</button>
+        <button id="hrPrintServiceProfile" class="soft-btn" type="button" title="Print a concise A4 service profile or save as PDF; personal contact details excluded" disabled>Print service profile</button>
         <button id="detailsEditButton" class="primary-btn admin-only" type="button">Edit employee</button>
       </footer>
     </div>
@@ -1370,6 +1401,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
     </div>
   </dialog>
 
+  <article id="hrServicePrintArea" aria-label="Printable employee service profile" hidden></article>
   <div id="diaryPrintArea" class="diary-print-area" hidden>
     <header class="diary-print-heading"><p>O/o ADG(B), CPWD, Bengaluru</p><h2 id="diaryPrintTitle">Work Diary</h2><p id="diaryPrintMeta"></p></header>
     <div id="diaryPrintList"></div>
@@ -1506,8 +1538,8 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261206-workspace-layout-1"></script>
-  <script src="app.js?v=20261206-workspace-layout-1"></script>
+  <script src="hr-xlsx.js?v=20261206-service-profile-1"></script>
+  <script src="app.js?v=20261206-service-profile-1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
