@@ -16,6 +16,8 @@ const columns=["Sl No.","Employee Name","Employee Code","Designation","Grp","DoB
 const employee={"Sl No.":"1","Employee Name":"Synthetic Employee","Employee Code":"TEST-001","Designation":"Test Officer","Grp":"B","DoB":"1966-12-05","DoR":day(0),"Cat":"UR","DoJ Govt":"1990-01-01","DoJ in Current Office":"2024-01-01","AGE":"60","Strength Status":"Present","Post Sensitivity":"Non-Sensitive","Pending Work":"Synthetic deadline [HRW1;P=H;S=I;D="+day(-1)+"]","Completed Work History":"Completed sample"};
 const bootstrap={version:"1.6.8",employees:[employee],columns,customColumns:[{key:"Pending Work",label:"Pending Work"},{key:"Completed Work History",label:"Completed Work History"}],columnLabels:{},sessionTimeoutMinutes:30};
 async function mock(page,port,role){
+  const authorizedBootstrap={...bootstrap,customRegistersAvailable:role==="admin"};
+  let definitions=[],records=[];
   await page.route("**/*",async route=>{
     const url=new URL(route.request().url());
     if(url.hostname==="127.0.0.1"&&url.port===String(port))return route.continue();
@@ -23,7 +25,16 @@ async function mock(page,port,role){
     let request;
     try{request=JSON.parse(new URLSearchParams(route.request().postData()||"").get("payload"));}catch{return route.abort();}
     if(!request||!request.requestId)return route.abort();
-    const data=({login:{token:"synthetic-session",role,username:"synthetic",displayName:"Synthetic Tester",version:"1.6.8",sessionTimeoutMinutes:30,bootstrap},getEmployees:bootstrap,getVersion:{version:"1.6.8",sessionTimeoutMinutes:30},getStickyNotes:{notes:[]},getDiaryEntries:{entries:[]},getFileRecords:{records:[]},getFilterViews:{views:[]},getHRModulePermissions:{viewerFileRegister:false},getSecuritySettings:{sessionTimeoutMinutes:30},getFileRegisterSettings:{spreadsheetId:""},ping:{sessionTimeoutMinutes:30},logout:{}})[request.action]||{};
+    let data=({login:{token:"synthetic-session",role,username:"synthetic",displayName:"Synthetic Tester",version:"1.6.8",sessionTimeoutMinutes:30,bootstrap:authorizedBootstrap},getEmployees:authorizedBootstrap,getVersion:{version:"1.6.8",sessionTimeoutMinutes:30},getStickyNotes:{notes:[]},getDiaryEntries:{entries:[]},getFileRecords:{records:[]},getFilterViews:{views:[]},getHRModulePermissions:{viewerFileRegister:false},getSecuritySettings:{sessionTimeoutMinutes:30},getFileRegisterSettings:{spreadsheetId:""},ping:{sessionTimeoutMinutes:30},logout:{}})[request.action]||{};
+    if(role==="admin"){
+      const input=request.data||{};
+      if(request.action==="getCustomRegisters")data={registers:definitions};
+      if(request.action==="createCustomRegister"){definitions=[{id:"synthetic-register",revision:"d1",name:input.name,description:input.description,active:false,fields:input.fields.map((f,i)=>({...f,key:"f"+(i+1)}))}];data={registers:definitions};}
+      if(request.action==="setCustomRegister"){definitions[0]={...definitions[0],active:input.active,revision:"d"+Number(definitions[0].revision.slice(1)+1)};data={registers:definitions};}
+      if(request.action==="getCustomRegisterRecords")data={definition:definitions[0],records};
+      if(request.action==="saveCustomRegisterRecord"){const saved={id:"synthetic-record",revision:"r1",status:input.status,values:input.values,updatedAt:"2026-12-06 16:00:00",updatedBy:"synthetic"};records=[saved];data={definition:definitions[0],records};}
+      if(request.action==="getCustomRegisterHistory")data={records};
+    }
     const message=JSON.stringify({channel:"ADG_HR_API_V1",requestId:request.requestId,ok:true,data}).replace(/</g,"\\u003c");
     await route.fulfill({status:200,contentType:"text/html",body:"<!doctype html><script>window.top.postMessage("+message+",'http://127.0.0.1:"+port+"');</script>"});
   });
@@ -94,6 +105,34 @@ async function run(browser,port,role,viewport){
   await close(page,"reportDialog");
   if(role==="admin"){await launch("hrHealthButton");await visible(page,"#hrHealthDialog");await close(page,"hrHealthDialog");}
   else assert.equal(await page.locator("#hrHealthButton").isVisible(),false);
+  if(role==="admin"){
+    await launch("hrCustomButton");await visible(page,"#hrCustomDialog");
+    const d=page.locator("#hrCustomDialog");
+    await d.getByText("No configurable registers have been created.",{exact:true}).waitFor();
+    await d.locator("[data-custom-new]").click();
+    await d.locator('[name="registerName"]').fill("Synthetic training register");
+    page.once("dialog",dialog=>dialog.accept());
+    await d.locator("[data-custom-create-form] button[type=submit]").click();
+    await d.getByText(/Inactive · 4 fields/).waitFor();
+    page.once("dialog",dialog=>dialog.accept());
+    await d.locator("[data-custom-toggle]").click();
+    await d.locator("[data-custom-open]").click();
+    await d.getByText("No matching records.",{exact:true}).waitFor();
+    await d.locator("[data-custom-add-record]").click();
+    await d.locator('[name="f1"]').fill("Synthetic training");
+    await d.locator("[data-custom-record-form] button[type=submit]").click();
+    await d.locator("[data-custom-results]").getByText("Synthetic training",{exact:true}).waitFor();
+    await verifyXlsxDownload(page,"[data-custom-xlsx]");
+    await d.locator("[data-custom-revisions]").click();
+    await d.getByText("Record revision history",{exact:true}).waitFor();
+    await d.locator("[data-custom-back]").click();
+    await d.locator("[data-custom-toggle]").waitFor();
+    page.once("dialog",dialog=>dialog.accept());
+    await d.locator("[data-custom-toggle]").click();
+    await d.getByText(/Inactive · 4 fields/).waitFor();
+    assert.equal(await d.locator("[data-custom-open]").count(),0);
+    await close(page,"hrCustomDialog");
+  }else assert.equal(await page.locator("#hrCustomButton").isVisible(),false);
   await page.locator("#logoutButton").click();await visible(page,"#loginView");
   assert.equal(await page.locator("#tableBody").textContent(),"");
   assert.equal(await page.locator("#reportTableBody").textContent(),"");
