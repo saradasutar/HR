@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.9.0",
+    FRONTEND_VERSION: "1.9.1",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -533,6 +533,8 @@ function applyEmployeePayload(e, t = {}) {
     code: "INVALID_RESPONSE"
   });
   hrReportInvalidate_();
+  hrReminderAvailable_=state.role==="admin"&&e.adminReminderAvailable===true;
+  hrReminderApply_(hrReminderAvailable_&&e.adminReminderEnabled===true);
   hrPostingAvailable_=state.role==="admin"&&e.postingModuleAvailable===true;
   hrPostingApply_(hrPostingAvailable_&&e.postingModuleEnabled===true);
   hrLayoutAccept_(e.workspaceLayout,e.workspaceLayoutAvailable===true);
@@ -4698,6 +4700,7 @@ function hrIntegrityBuild_(employees,today){
   return rows.sort((a,b)=>Number(b.severity==="Duplicate")-Number(a.severity==="Duplicate")||a.name.localeCompare(b.name)||a.issue.localeCompare(b.issue));
 }
 function hrHealthReset_(){
+  hrReminderAvailable_=false;hrReminderApply_(false);hrReminderClear_();
   hrMobileReset_();
   hrGlobalSearchReset_();
   hrServicePrintReset_();
@@ -5298,10 +5301,10 @@ document.addEventListener("DOMContentLoaded",hrSimpleNavInit_);
 
 /* Central administration workspace. Read each existing setting independently;
    never overwrite unrelated settings or submit fields that failed to load. */
-let hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false,layout:false,posting:false},hrAdminBusy_=false,hrAdminGeneration_=0,hrAdminSectionName_="modules",hrAdminFailures_=[];
+let hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false,layout:false,posting:false,reminders:false},hrAdminBusy_=false,hrAdminGeneration_=0,hrAdminSectionName_="modules",hrAdminFailures_=[];
 function hrAdminAllowed_(){return Boolean(state.token&&state.role==="admin"&&!refs.dashboardView.hidden);}
 function hrAdminReset_(){
-  hrAdminGeneration_++;hrAdminBusy_=false;hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false,layout:false,posting:false};hrAdminFailures_=[];
+  hrAdminGeneration_++;hrAdminBusy_=false;hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false,layout:false,posting:false,reminders:false};hrAdminFailures_=[];
   const d=document.getElementById("administrationDialog");if(d){d.querySelector("#fileRegisterSpreadsheetUrl").value="";d.querySelector("#viewerFileRegisterEnabled").checked=false;d.querySelector("#securitySettingsError").textContent="";d.querySelector("[data-admin-load-status]").textContent="";}
 }
 function hrAdminSection_(name){
@@ -5326,7 +5329,7 @@ function hrAdminControls_(){
   d.querySelectorAll("[data-close-dialog=administrationDialog]").forEach(b=>b.disabled=hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_);
   hrSanctionVisibility_();hrReviewVisibility_();hrCustomVisibility_();
   hrLayoutControls_();
-  hrPostingSettingsControls_();
+  hrPostingSettingsControls_();hrReminderSettings_();
   if(blocked)for(const el of d.querySelectorAll("#hrSanctionSetting input,#hrSanctionSetting button,[data-review-setting] input,[data-review-setting] button,#hrCustomSettingsButton"))el.disabled=true;
   const stateLabel=(selector,available,enabled)=>{const el=d.querySelector(selector);if(el){el.textContent=available?(enabled?"Enabled":"Disabled"):"Backend update required";el.dataset.state=available?(enabled?"active":"inactive"):"unavailable";}};
   stateLabel("[data-admin-archive]",Boolean(state.workArchiveEnabled),true);
@@ -5343,7 +5346,7 @@ function hrAdminControls_(){
 async function hrAdminLoad_(){
   if(!hrAdminAllowed_()||hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_)return;
   const token=state.token,generation=++hrAdminGeneration_;
-  hrAdminBusy_=true;hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false,layout:false,posting:false};hrAdminFailures_=[];refs.securitySettingsError.textContent="";hrAdminControls_();
+  hrAdminBusy_=true;hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false,layout:false,posting:false,reminders:false};hrAdminFailures_=[];refs.securitySettingsError.textContent="";hrAdminControls_();
   const jobs=[
     ["security","getSecuritySettings",response=>{if(!SESSION_ALLOWED_TIMEOUT_MINUTES.includes(Number(response?.sessionTimeoutMinutes)))throw Error("Invalid timeout response.");applySessionTimeoutResponse(response);armSessionIdleTimer();}],
     ["file","getFileRegisterSettings",response=>{if(typeof response?.spreadsheetId!=="string")throw Error("Invalid spreadsheet setting.");refs.fileRegisterSpreadsheetUrl.value=response.spreadsheetId?"https://docs.google.com/spreadsheets/d/"+response.spreadsheetId+"/edit":"";}],
@@ -5351,6 +5354,7 @@ async function hrAdminLoad_(){
   ];
   if(state.sanctionedModuleAvailable)jobs.push(["sanction","getSanctionedModule",response=>{if(typeof response?.enabled!=="boolean")throw Error("Invalid module response.");state.sanctionedModuleEnabled=response.enabled;if(!response.enabled){hrSanctionRecords_.clear();hrSanctionLoaded_=false;}hrReportInvalidate_();}]);
   if(state.personnelReviewAvailable)jobs.push(["review","getPersonnelReviewSettings",response=>{if(typeof response?.macp!=="boolean"||typeof response?.apar!=="boolean")throw Error("Invalid review settings.");hrReviewApplySettings_(response);}]);
+  if(hrReminderAvailable_)jobs.push(["reminders","getAdminReminderModule",r=>{if(typeof r?.enabled!=="boolean")throw Error("Invalid reminder setting.");hrReminderApply_(r.enabled);}]);
   if(hrPostingAvailable_)jobs.push(["posting","getPostingModule",response=>{if(typeof response?.enabled!=="boolean")throw Error("Invalid posting module response.");hrPostingApply_(response.enabled);}]);
   if(hrLayoutAvailable_)jobs.push(["layout","getWorkspaceLayout",response=>{if(!hrLayoutValid_(response?.layout))throw Error("Invalid workspace layout response.");hrLayoutAccept_(response.layout,true);hrLayoutDraft_=hrLayoutCopy_(hrLayoutOffice_);hrLayoutRender_();}]);
   // Requests are read-only; keep the failure of one module independent of the others.
@@ -5801,3 +5805,32 @@ function hrMobileInit_(){
   hrMobileRender_();
 }
 document.addEventListener("DOMContentLoaded",hrMobileInit_);
+
+
+/* Optional administrative reminders, accessed from the existing reminder centre. */
+let hrReminderAvailable_=false,hrReminderActive_=false,hrReminderRows_=[],hrReminderLoaded_=false,hrReminderBusy_=false,hrReminderGeneration_=0,hrReminderVisible_=[];
+function hrReminderEnabled_(){return Boolean(state.token&&state.role==="admin"&&hrReminderAvailable_&&hrReminderActive_&&!refs.dashboardView.hidden);}
+function hrReminderClear_(){hrReminderGeneration_++;hrReminderBusy_=false;hrReminderLoaded_=false;hrReminderRows_=[];hrReminderVisible_=[];const d=document.getElementById("hrAdminReminderDialog");if(!d)return;d.querySelector("[data-reminder-results]").textContent="";d.querySelector("[data-reminder-history]").textContent="";d.querySelector("[data-reminder-status]").textContent="";d.querySelector("form").reset();d.querySelector("form").elements.code.textContent="";d.querySelector("form").hidden=true;}
+function hrReminderApply_(enabled){hrReminderActive_=enabled===true;const b=document.getElementById("hrAdminReminderButton");if(b)b.hidden=!hrReminderEnabled_();if(!enabled){const d=document.getElementById("hrAdminReminderDialog");if(d?.open)d.close();hrReminderClear_();}}
+function hrReminderSettings_(){const s=document.getElementById("hrReminderSetting");if(!s)return;const ready=hrAdminAllowed_()&&hrReminderAvailable_&&hrAdminReady_.reminders&&!hrAdminBusy_&&!hrSanctionBusy_&&!hrReviewBusy_;s.querySelector("input").checked=hrReminderEnabled_();s.querySelector("input").disabled=!ready;s.querySelector("button").disabled=!ready;s.querySelector("[role=status]").textContent=!hrReminderAvailable_?"Requires backend v1.6.17.":!hrAdminReady_.reminders?"Not verified — refresh settings.":hrReminderEnabled_()?"Enabled":"Disabled — records retained";}
+function hrReminderDue_(r,today){if(r.status!=="Open")return r.status;const days=hrAttentionDays_(r.due,today);return days===null?"Verify date":days<0?"Overdue":days===0?"Due today":days<=r.advance?"Advance warning":"Upcoming";}
+function hrReminderRender_(){const d=document.getElementById("hrAdminReminderDialog");if(!d?.open||!hrReminderEnabled_())return;const today=hrProfileDate_(hrRetirementToday_()),q=d.querySelector("[data-reminder-search]").value.trim().toLowerCase(),filter=d.querySelector("[data-reminder-filter]").value;
+  hrReminderVisible_=hrReminderRows_.filter(r=>{const due=hrReminderDue_(r,today);return (filter==="all"||filter==="open"&&r.status==="Open"||filter==="attention"&&["Overdue","Due today","Advance warning"].includes(due)||filter==="closed"&&r.status!=="Open")&&(!q||[r.title,r.code,r.name,r.details,r.priority].join(" ").toLowerCase().includes(q));}).sort((a,b)=>a.due.localeCompare(b.due)||a.title.localeCompare(b.title));
+  d.querySelector("[data-reminder-status]").textContent=hrReminderLoaded_?hrReminderVisible_.length+" matching · "+hrReminderRows_.filter(r=>["Overdue","Due today","Advance warning"].includes(hrReminderDue_(r,today))).length+" require attention. Warnings appear here while using the dashboard; no email or push delivery.":"Register not loaded. Use Refresh.";
+  d.querySelector("[data-reminder-results]").innerHTML=hrReminderVisible_.length?hrReminderVisible_.map((r,i)=>'<article class="hr-admin-reminder-card"><div><strong>'+escapeHtml(r.title)+'</strong><p>'+escapeHtml([r.name,r.code,r.priority+" priority",r.repeat==="None"?"One-time":r.repeat].filter(Boolean).join(" · "))+'</p><p>Due '+escapeHtml(formatDate(r.due))+' · '+escapeHtml(hrReminderDue_(r,today))+' · '+Number(r.advance)+'-day warning</p>'+(r.details?'<p>'+escapeHtml(r.details)+'</p>':"")+(r.lastCompletedDue?'<small>Last completed occurrence: '+escapeHtml(formatDate(r.lastCompletedDue))+'</small>':"")+'</div><div class="hr-custom-actions">'+(r.status==="Open"?'<button type="button" data-reminder-edit="'+i+'">Edit</button><button type="button" data-reminder-complete="'+i+'">Complete</button><button type="button" data-reminder-archive="'+i+'">Archive</button>':"")+'<button type="button" data-reminder-revisions="'+i+'">History</button></div></article>').join(""):'<p>No matching reminders.</p>';
+  d.querySelectorAll("[data-reminder-add],[data-reminder-export],[data-reminder-edit],[data-reminder-complete],[data-reminder-archive],[data-reminder-revisions]").forEach(b=>b.disabled=!hrReminderLoaded_||hrReminderBusy_);d.querySelector("[data-reminder-refresh]").disabled=hrReminderBusy_;d.querySelector("form button[type=submit]").disabled=hrReminderBusy_;
+}
+async function hrReminderRequest_(action,data,accept,clear=false){const d=document.getElementById("hrAdminReminderDialog");if(!d.open||!hrReminderEnabled_()||hrReminderBusy_)return;const token=state.token,g=++hrReminderGeneration_;hrReminderBusy_=true;if(clear){hrReminderLoaded_=false;hrReminderRows_=[];}hrReminderRender_();try{const r=await apiRequest(action,data);if(token===state.token&&g===hrReminderGeneration_&&hrReminderEnabled_()&&d.open)accept(r);}catch(error){if(token===state.token&&g===hrReminderGeneration_){if(error.code==="MODULE_DISABLED")hrReminderApply_(false);else{hrReminderLoaded_=false;hrReminderRows_=[];}showToast("Reminder operation not confirmed. Refresh before retrying. "+friendlyError(error),true);}}finally{if(token===state.token&&g===hrReminderGeneration_){hrReminderBusy_=false;hrReminderRender_();}}}
+function hrReminderAccept_(r){if(!Array.isArray(r.records))throw Error("Invalid reminder response.");hrReminderRows_=r.records;hrReminderLoaded_=true;}
+function hrReminderLoad_(){return hrReminderRequest_("getAdminReminders",{},hrReminderAccept_,true);}
+function hrReminderEdit_(r){if(!hrReminderLoaded_||hrReminderBusy_)return;const f=document.querySelector("#hrAdminReminderDialog form");f.reset();f.dataset.id=r?.id||hrSecureRequestId_();f.dataset.revision=r?.revision||"";f.elements.code.replaceChildren(new Option("Office-wide task",""));for(const e of state.employees){if(e["Employee Code"])f.elements.code.add(new Option(e["Employee Name"]+" · "+e["Employee Code"],e["Employee Code"]));}if(r?.code&&!Array.from(f.elements.code.options).some(o=>o.value===r.code))f.elements.code.add(new Option(r.name+" · "+r.code,r.code));for(const key of ["title","details","code","due","priority","repeat","advance"])if(r)f.elements[key].value=r[key]??"";f.hidden=false;}
+function hrReminderInit_(){const d=document.getElementById("hrAdminReminderDialog"),setting=document.getElementById("hrReminderSetting"),f=d?.querySelector("form");if(!d||!setting||!f)return;
+  setting.querySelector("button").addEventListener("click",()=>{const enabled=setting.querySelector("input").checked;if(!hrAdminReady_.reminders||hrAdminBusy_||!confirm((enabled?"Enable":"Disable")+" administrative reminders? Records will be retained.")){hrReminderSettings_();return;}hrAdminSave_("reminders","setAdminReminderModule",{enabled},r=>{if(typeof r?.enabled!=="boolean")throw Error("Setting not confirmed.");hrReminderApply_(r.enabled);showToast("Administrative reminder setting saved.");});});
+  document.getElementById("hrAdminReminderButton").addEventListener("click",()=>{if(!hrReminderEnabled_())return;refs.stickyNotesDialog.close();d.showModal();hrReminderLoad_();});
+  d.querySelector("[data-reminder-refresh]").addEventListener("click",hrReminderLoad_);d.querySelector("[data-reminder-search]").addEventListener("input",hrReminderRender_);d.querySelector("[data-reminder-filter]").addEventListener("change",hrReminderRender_);d.querySelector("[data-reminder-add]").addEventListener("click",()=>hrReminderEdit_(null));d.querySelector("[data-reminder-cancel]").addEventListener("click",()=>f.hidden=true);
+  f.addEventListener("submit",e=>{e.preventDefault();if(!hrReminderEnabled_()||!hrReminderLoaded_||hrReminderBusy_||!f.reportValidity())return;const data={id:f.dataset.id,revision:f.dataset.revision,operation:"save"};for(const k of ["title","details","code","due","priority","repeat","advance"])data[k]=f.elements[k].value;hrReminderRequest_("saveAdminReminder",data,r=>{hrReminderAccept_(r);f.hidden=true;showToast("Reminder saved.");});});
+  d.addEventListener("click",e=>{if(!hrReminderEnabled_()||!hrReminderLoaded_||hrReminderBusy_)return;const b=e.target.closest("[data-reminder-edit],[data-reminder-complete],[data-reminder-archive],[data-reminder-revisions]");if(!b)return;const action=["edit","complete","archive","revisions"].find(k=>b.hasAttribute("data-reminder-"+k)),r=hrReminderVisible_[Number(b.getAttribute("data-reminder-"+action))];if(!r)return;if(action==="edit")return hrReminderEdit_(r);if(action==="revisions")return hrReminderRequest_("getAdminReminderHistory",{id:r.id},result=>{if(!Array.isArray(result.records))throw Error("Invalid history.");d.querySelector("[data-reminder-history]").innerHTML="<h3>Revision history"+(result.truncated?" (latest 100)":"")+"</h3>"+result.records.map(v=>"<p>"+escapeHtml([v.updatedAt,v.updatedBy,v.title,v.due,v.status,v.lastCompletedDue?"Completed occurrence "+v.lastCompletedDue:""].filter(Boolean).join(" · "))+"</p>").join("");});if(confirm(action==="complete"?(r.repeat==="None"?"Complete this reminder?":"Complete this occurrence and advance to the next scheduled date?"):"Archive this reminder? History is retained."))hrReminderRequest_("saveAdminReminder",{id:r.id,revision:r.revision,operation:action},hrReminderAccept_);});
+  d.querySelector("[data-reminder-export]").addEventListener("click",()=>{if(!hrReminderEnabled_()||!hrReminderLoaded_||hrReminderBusy_)return;hrXlsxDownload_({headers:["Title","Employee code","Employee","Due date","Priority","Recurrence","Advance days","Status","Last completed due","Details"],rows:hrReminderVisible_.map(r=>[r.title,r.code,r.name,r.due,r.priority,r.repeat,r.advance,r.status,r.lastCompletedDue,r.details]),title:"Administrative reminders",basis:"Recorded deadlines; no automatic notification or statutory due-date calculation.",filename:"HR_Administrative_Reminders"});});
+  d.addEventListener("close",hrReminderClear_);
+}
+document.addEventListener("DOMContentLoaded",hrReminderInit_);
