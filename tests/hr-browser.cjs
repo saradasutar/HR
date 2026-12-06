@@ -17,8 +17,8 @@ const employee={"Sl No.":"1","Employee Name":"Synthetic Employee","Employee Code
 const bootstrap={version:"1.6.8",employees:[employee],columns,customColumns:[{key:"Pending Work",label:"Pending Work"},{key:"Completed Work History",label:"Completed Work History"}],columnLabels:{},sessionTimeoutMinutes:30};
 async function mock(page,port,role){
   let layout={revision:"default",nav:["hrAttentionButton","hrWorkButton","workDiaryButton","hrServiceButton","reportsButton","stickyNotesButton","fileRegisterButton","fr56Open","hrCustomButton","hrHealthButton"],pinned:5,cards:["total","present","present-sensitive","present-nonsensitive","retiring-24","group-B"],showAlerts:true,showQuickDiary:true};
-  const authorizedBootstrap={...bootstrap,postingModuleAvailable:role==="admin",postingModuleEnabled:false,workspaceLayout:layout,workspaceLayoutAvailable:role==="admin",customRegistersAvailable:role==="admin",sanctionedModuleAvailable:role==="admin",sanctionedModuleEnabled:false,personnelReviewAvailable:role==="admin",personnelReviewSettings:{macp:false,apar:false}};
-  let postingEnabled=false,postings=[],postingRevisions=[];let definitions=[],records=[],sanctioned=false,review={macp:false,apar:false},viewer=false,storage="",timeout=30;const writes=[];
+  const authorizedBootstrap={...bootstrap,adminReminderAvailable:role==="admin",adminReminderEnabled:false,postingModuleAvailable:role==="admin",postingModuleEnabled:false,workspaceLayout:layout,workspaceLayoutAvailable:role==="admin",customRegistersAvailable:role==="admin",sanctionedModuleAvailable:role==="admin",sanctionedModuleEnabled:false,personnelReviewAvailable:role==="admin",personnelReviewSettings:{macp:false,apar:false}};
+  let reminderEnabled=false,reminders=[],reminderRevisions=[];let postingEnabled=false,postings=[],postingRevisions=[];let definitions=[],records=[],sanctioned=false,review={macp:false,apar:false},viewer=false,storage="",timeout=30;const writes=[];
   await page.route("**/*",async route=>{
     const url=new URL(route.request().url());
     if(url.hostname==="127.0.0.1"&&url.port===String(port))return route.continue();
@@ -30,6 +30,11 @@ async function mock(page,port,role){
     if(role==="admin"){
       const input=request.data||{};
       if(/^(saveSecuritySettings|saveHRModulePermissions|saveFileRegisterSettings|setSanctionedModule|setPersonnelReviewModule)$/.test(request.action))writes.push(request.action);
+      if(request.action==="getAdminReminderModule")data={enabled:reminderEnabled};
+      if(request.action==="setAdminReminderModule"){reminderEnabled=input.enabled;authorizedBootstrap.adminReminderEnabled=reminderEnabled;data={enabled:reminderEnabled};}
+      if(request.action==="getAdminReminders")data={records:reminders};
+      if(request.action==="saveAdminReminder"){let saved=input.operation==="complete"?{...reminders[0],lastCompletedDue:reminders[0].due,due:"2027-02-28"}:{...input,name:"Synthetic Employee",status:"Open",lastCompletedDue:""};saved={...saved,revision:"reminder-"+(reminderRevisions.length+1),updatedAt:"2026-12-07 00:00:00",updatedBy:"synthetic"};reminderRevisions.unshift(saved);reminders=[saved];data={records:reminders};}
+      if(request.action==="getAdminReminderHistory")data={records:reminderRevisions};
       if(request.action==="getPostingModule")data={enabled:postingEnabled};
       if(request.action==="setPostingModule"){postingEnabled=input.enabled;authorizedBootstrap.postingModuleEnabled=postingEnabled;data={enabled:postingEnabled};}
       if(request.action==="getPostingRecords")data={records:postings};
@@ -249,7 +254,27 @@ async function run(browser,port,role,viewport){
     assert.equal(await admin.locator("#hrPostingSetting input").isChecked(),false);
     await admin.locator("#hrPostingSetting input").check();page.once("dialog",d=>d.accept());await admin.locator("#hrPostingSetting button").click();
     await page.waitForFunction(()=>document.querySelector("#hrPostingSetting [role=status]").textContent==="Enabled"&&!document.querySelector("[data-admin-refresh]").disabled);
+    assert.equal(await admin.locator("#hrReminderSetting input").isChecked(),false);
+    await admin.locator("#hrReminderSetting input").check();page.once("dialog",d=>d.accept());await admin.locator("#hrReminderSetting button").click();
+    await page.waitForFunction(()=>document.querySelector("#hrReminderSetting [role=status]").textContent==="Enabled"&&!document.querySelector("[data-admin-refresh]").disabled);
     await close(page,"administrationDialog");
+    await launch("stickyNotesButton");await visible(page,"#stickyNotesDialog");
+    await page.locator("#hrAdminReminderButton").click();await visible(page,"#hrAdminReminderDialog");
+    const reminders=page.locator("#hrAdminReminderDialog");
+    await reminders.locator("[data-reminder-add]").click();
+    await reminders.locator('[name="title"]').fill("Synthetic monthly reminder");
+    await reminders.locator('[name="code"]').selectOption("TEST-001");
+    await reminders.locator('[name="due"]').fill("2027-01-31");
+    await reminders.locator('[name="repeat"]').selectOption("Monthly");
+    await reminders.locator('button[type="submit"]').click();
+    await reminders.getByText("Synthetic monthly reminder",{exact:true}).waitFor();
+    await verifyXlsxDownload(page,"[data-reminder-export]");
+    page.once("dialog",d=>d.accept());await reminders.locator("[data-reminder-complete]").click();
+    await reminders.getByText(/Last completed occurrence/).waitFor();
+    await reminders.locator("[data-reminder-revisions]").click();
+    await reminders.locator("[data-reminder-history] h3").waitFor();
+    assert.equal(await reminders.locator("[data-reminder-history] p").count(),2);
+    await close(page,"hrAdminReminderDialog");
     await launch("hrServiceButton");await visible(page,"#hrServiceDialog");
     const service=page.locator("#hrServiceDialog");
     await service.locator('[data-service-mode="posting-history"]').click();
@@ -274,6 +299,7 @@ async function run(browser,port,role,viewport){
   await page.locator("#logoutButton").click();await visible(page,"#loginView");
   assert.equal(await page.locator("#tableBody").textContent(),"");
   assert.equal(await page.locator("#hrMobileCards").textContent(),"");
+  assert.equal(await page.locator("[data-reminder-results]").textContent(),"");
   assert.equal(await page.locator("#reportTableBody").textContent(),"");
   assert.equal(await page.locator("#hrAlertStrip").isVisible(),false);
   assert.deepEqual(errors,[],"Unexpected browser JavaScript errors");
