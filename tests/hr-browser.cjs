@@ -16,8 +16,8 @@ const columns=["Sl No.","Employee Name","Employee Code","Designation","Grp","DoB
 const employee={"Sl No.":"1","Employee Name":"Synthetic Employee","Employee Code":"TEST-001","Designation":"Test Officer","Grp":"B","DoB":"1966-12-05","DoR":day(0),"Cat":"UR","DoJ Govt":"1990-01-01","DoJ in Current Office":"2024-01-01","AGE":"60","Strength Status":"Present","Post Sensitivity":"Non-Sensitive","Pending Work":"Synthetic deadline [HRW1;P=H;S=I;D="+day(-1)+"]","Completed Work History":"Completed sample"};
 const bootstrap={version:"1.6.8",employees:[employee],columns,customColumns:[{key:"Pending Work",label:"Pending Work"},{key:"Completed Work History",label:"Completed Work History"}],columnLabels:{},sessionTimeoutMinutes:30};
 async function mock(page,port,role){
-  const authorizedBootstrap={...bootstrap,customRegistersAvailable:role==="admin"};
-  let definitions=[],records=[];
+  const authorizedBootstrap={...bootstrap,customRegistersAvailable:role==="admin",sanctionedModuleAvailable:role==="admin",sanctionedModuleEnabled:false,personnelReviewAvailable:role==="admin",personnelReviewSettings:{macp:false,apar:false}};
+  let definitions=[],records=[],sanctioned=false,review={macp:false,apar:false},viewer=false,storage="",timeout=30;const writes=[];
   await page.route("**/*",async route=>{
     const url=new URL(route.request().url());
     if(url.hostname==="127.0.0.1"&&url.port===String(port))return route.continue();
@@ -28,6 +28,17 @@ async function mock(page,port,role){
     let data=({login:{token:"synthetic-session",role,username:"synthetic",displayName:"Synthetic Tester",version:"1.6.8",sessionTimeoutMinutes:30,bootstrap:authorizedBootstrap},getEmployees:authorizedBootstrap,getVersion:{version:"1.6.8",sessionTimeoutMinutes:30},getStickyNotes:{notes:[]},getDiaryEntries:{entries:[]},getFileRecords:{records:[]},getFilterViews:{views:[]},getHRModulePermissions:{viewerFileRegister:false},getSecuritySettings:{sessionTimeoutMinutes:30},getFileRegisterSettings:{spreadsheetId:""},ping:{sessionTimeoutMinutes:30},logout:{}})[request.action]||{};
     if(role==="admin"){
       const input=request.data||{};
+      if(/^(saveSecuritySettings|saveHRModulePermissions|saveFileRegisterSettings|setSanctionedModule|setPersonnelReviewModule)$/.test(request.action))writes.push(request.action);
+      if(request.action==="getSanctionedModule")data={enabled:sanctioned,available:true};
+      if(request.action==="setSanctionedModule"){sanctioned=input.enabled;data={enabled:sanctioned,available:true};}
+      if(request.action==="getPersonnelReviewSettings")data={...review};
+      if(request.action==="setPersonnelReviewModule"){review[input.kind]=input.enabled;data={...review};}
+      if(request.action==="getHRModulePermissions")data={viewerFileRegister:viewer};
+      if(request.action==="saveHRModulePermissions"){viewer=input.viewerFileRegister;data={saved:true,permissions:{viewerFileRegister:viewer}};}
+      if(request.action==="getFileRegisterSettings")data={spreadsheetId:storage};
+      if(request.action==="saveFileRegisterSettings"){storage=input.spreadsheetUrl?input.spreadsheetUrl.split("/")[5]:"";data={saved:true,settings:{spreadsheetId:storage}};}
+      if(request.action==="getSecuritySettings")data={sessionTimeoutMinutes:timeout};
+      if(request.action==="saveSecuritySettings"){timeout=input.sessionTimeoutMinutes;data={saved:true,sessionTimeoutMinutes:timeout};}
       if(request.action==="getCustomRegisters")data={registers:definitions};
       if(request.action==="createCustomRegister"){definitions=[{id:"synthetic-register",revision:"d1",name:input.name,description:input.description,active:false,fields:input.fields.map((f,i)=>({...f,key:"f"+(i+1)}))}];data={registers:definitions};}
       if(request.action==="setCustomRegister"){definitions[0]={...definitions[0],active:input.active,revision:"d"+Number(definitions[0].revision.slice(1)+1)};data={registers:definitions};}
@@ -38,6 +49,7 @@ async function mock(page,port,role){
     const message=JSON.stringify({channel:"ADG_HR_API_V1",requestId:request.requestId,ok:true,data}).replace(/</g,"\\u003c");
     await route.fulfill({status:200,contentType:"text/html",body:"<!doctype html><script>window.top.postMessage("+message+",'http://127.0.0.1:"+port+"');</script>"});
   });
+  return writes;
 }
 async function visible(page,selector){await page.locator(selector).waitFor({state:"visible",timeout:12000});}
 async function close(page,id){await page.locator("#"+id+" [data-close-dialog='"+id+"']").first().click();await page.locator("#"+id).waitFor({state:"hidden"});}
@@ -55,7 +67,7 @@ async function run(browser,port,role,viewport){
   const context=await browser.newContext({viewport,timezoneId:"Asia/Kolkata",acceptDownloads:true});
   const page=await context.newPage();
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
-  await mock(page,port,role);
+  const writes=await mock(page,port,role);
   await page.goto("http://127.0.0.1:"+port+"/",{waitUntil:"domcontentloaded"});
   await visible(page,"#loginView");
   await page.locator("#username").fill("synthetic");
@@ -135,6 +147,28 @@ async function run(browser,port,role,viewport){
     assert.equal(await d.locator("[data-custom-open]").count(),0);
     await close(page,"hrCustomDialog");
   }else assert.equal(await page.locator("#hrCustomButton").isVisible(),false);
+  if(role==="admin"){
+    await page.locator("#hrHeaderMenu > summary").click();await page.locator("#administrationButton").click();await visible(page,"#administrationDialog");
+    const admin=page.locator("#administrationDialog"),ready=admin.locator("[data-admin-refresh]");
+    await ready.waitFor({state:"visible"});await page.waitForFunction(()=>!document.querySelector("[data-admin-refresh]").disabled);
+    assert.equal(await admin.locator("[data-admin-tab=modules]").getAttribute("aria-pressed"),"true");
+    assert.equal(await admin.locator("#hrSanctionSetting input").isChecked(),false);
+    await admin.locator("#hrSanctionSetting input").check();page.once("dialog",d=>d.accept());await admin.locator("#hrSanctionSetting button").click();
+    await page.waitForFunction(()=>document.querySelector("[data-sanction-setting-status]").textContent==="Enabled"&&!document.querySelector("[data-admin-refresh]").disabled);
+    await admin.locator("[data-review-setting=macp] input").check();page.once("dialog",d=>d.accept());await admin.locator("[data-review-setting=macp] button").click();
+    await page.waitForFunction(()=>document.querySelector("[data-review-setting=macp] [role=status]").textContent==="Enabled"&&!document.querySelector("[data-admin-refresh]").disabled);
+    assert.equal(await admin.locator("[data-review-setting=apar] input").isChecked(),false);
+    await admin.locator("#viewerFileRegisterEnabled").check();page.once("dialog",d=>d.accept());await admin.locator("[data-admin-save-viewer]").click();
+    await page.waitForFunction(()=>!document.querySelector("[data-admin-refresh]").disabled);
+    assert.equal(await admin.locator("#viewerFileRegisterEnabled").isChecked(),true);
+    await admin.locator("[data-admin-tab=security]").click();await admin.locator("#sessionTimeoutMinutes").selectOption("15");await admin.locator("#saveSecuritySettingsButton").click();
+    await page.waitForFunction(()=>document.querySelector("#currentSessionTimeout").textContent==="15 minutes"&&!document.querySelector("[data-admin-refresh]").disabled);
+    await admin.locator("[data-admin-tab=storage]").click();await admin.locator("#fileRegisterSpreadsheetUrl").fill("https://docs.google.com/spreadsheets/d/SYNTHETIC_FILE_ID/edit");
+    page.once("dialog",d=>d.accept());await admin.locator("[data-admin-save-file]").click();await page.waitForFunction(()=>!document.querySelector("[data-admin-refresh]").disabled);
+    assert.equal(await admin.locator("#fileRegisterSpreadsheetUrl").inputValue(),"https://docs.google.com/spreadsheets/d/SYNTHETIC_FILE_ID/edit");
+    assert.deepEqual(writes,["setSanctionedModule","setPersonnelReviewModule","saveHRModulePermissions","saveSecuritySettings","saveFileRegisterSettings"]);
+    await close(page,"administrationDialog");
+  }
   await page.locator("#logoutButton").click();await visible(page,"#loginView");
   assert.equal(await page.locator("#tableBody").textContent(),"");
   assert.equal(await page.locator("#reportTableBody").textContent(),"");
