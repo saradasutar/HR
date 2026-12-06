@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261206-xlsx-1" as="script">
+  <link rel="preload" href="app.js?v=20261206-custom-register-1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -401,6 +401,33 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
 .hr-sanction-form select{min-width:0;width:100%;min-height:34px}
 [data-review-tools][hidden],[data-review-form][hidden],[data-service-mode][hidden]{display:none!important}
 }</style>
+<style id="hr-custom-register-v1">
+@media screen{
+#hrCustomDialog{width:min(1200px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}
+#hrCustomDialog .hr-service-body{overflow:auto;min-height:0}
+#hrCustomDialog [hidden]{display:none!important}
+#hrCustomDialog .hr-custom-actions,#hrCustomDialog .hr-custom-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:8px 0}
+#hrCustomDialog .hr-custom-toolbar input{flex:1 1 180px;min-width:120px}
+#hrCustomDialog .hr-custom-toolbar select{min-width:130px}
+#hrCustomDialog .hr-custom-list{display:grid;gap:6px}
+#hrCustomDialog .hr-custom-item{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border:1px solid #ccdce2;border-radius:8px;padding:10px;background:#fff}
+#hrCustomDialog .hr-custom-item small{display:block;color:#426270;margin-top:4px;overflow-wrap:anywhere}
+#hrCustomDialog .hr-custom-item>div:first-child{min-width:0;flex:1}
+#hrCustomDialog .hr-custom-form{border:1px solid #bfd5dd;border-radius:9px;padding:12px;margin:10px 0;display:grid;gap:8px;background:#f4f9fa}
+#hrCustomDialog .hr-custom-form label{display:grid;gap:4px;font-size:12px;font-weight:650;min-width:0}
+#hrCustomDialog .hr-custom-form :is(input:not([type=checkbox]),select,textarea),#hrCustomDialog .hr-custom-toolbar :is(input,select){width:100%;min-height:38px;border:1px solid #b9cfd8;border-radius:6px;background:#fff;padding:6px 8px;color:#173c50;font-size:13px}
+#hrCustomDialog .hr-custom-field{display:grid;grid-template-columns:minmax(110px,1fr) minmax(100px,.75fr) auto auto;gap:7px;align-items:end;padding:8px 0;border-top:1px solid #d7e4e8}
+#hrCustomDialog .hr-custom-field [data-field-options-wrap]{grid-column:1/-1}
+#hrCustomDialog .hr-custom-required{display:flex!important;align-items:center;gap:4px;min-height:38px}
+#hrCustomDialog .hr-custom-record-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#hrCustomDialog .hr-custom-history{display:grid;gap:8px}
+#hrCustomDialog .hr-custom-history dl{display:grid;grid-template-columns:minmax(90px,1fr) minmax(120px,3fr);gap:4px 10px;font-size:12px}
+#hrCustomDialog .hr-custom-history dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#hrCustomDialog button{min-height:36px}
+#hrCustomDialog .hr-service-results td{max-width:420px;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){#hrCustomDialog .hr-custom-field,#hrCustomDialog .hr-custom-record-fields{grid-template-columns:1fr 1fr}#hrCustomDialog .hr-custom-toolbar>*{flex:1 1 120px}#hrCustomDialog .hr-custom-form{padding:8px}}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -451,7 +478,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.7.9</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.8.0</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -474,6 +501,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
       <button id="hrServiceButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Administrative Service Registers"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Service Registers</span></button>
       <button id="fr56Open" class="sidebar-nav-item" type="button" title="FR 56(j) Register"><span class="sidebar-nav-icon" aria-hidden="true">▣</span><span class="sidebar-nav-label">FR 56(j) Register</span></button>
       <button id="reportsButton" class="sidebar-nav-item" type="button" title="Reports &amp; Print"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Reports &amp; Print</span></button>
+      <button id="hrCustomButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" hidden><span class="sidebar-nav-icon" aria-hidden="true">▦</span><span class="sidebar-nav-label">Custom Registers</span></button>
       <button id="hrHealthButton" class="sidebar-nav-item admin-only" type="button" aria-haspopup="dialog" title="Data integrity and backup health" hidden><span class="sidebar-nav-icon" aria-hidden="true">✓</span><span class="sidebar-nav-label">System Health</span></button>
       <details class="hr-quick-diary-fold">
         <summary title="Expand quick diary">Quick Diary <span aria-hidden="true">+</span></summary>
@@ -520,7 +548,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.7.9</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.8.0</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -742,6 +770,38 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
     </div>
   </dialog>
 
+  <dialog id="hrCustomDialog" class="modal hr-service-modal hr-custom-modal" aria-labelledby="hrCustomTitle">
+    <div class="hr-service-sheet">
+      <header class="modal-header"><div><p class="eyebrow accent">Optional administration tools</p><h2 id="hrCustomTitle">Custom Registers</h2><p>Create, activate and maintain additional registers as required.</p></div><button type="button" class="modal-close" data-close-dialog="hrCustomDialog" aria-label="Close custom registers">×</button></header>
+      <div class="hr-service-body">
+        <p class="hr-service-status" data-custom-status role="status" aria-live="polite"></p>
+        <section data-custom-home>
+          <div class="hr-custom-actions"><button type="button" class="primary-btn" data-custom-new>+ Create register</button><button type="button" class="soft-btn" data-custom-refresh>Refresh</button></div>
+          <div data-custom-definitions class="hr-custom-list"></div>
+          <form data-custom-create-form class="hr-custom-form" hidden>
+            <h3>Create an inactive register</h3><p>Define up to 12 fields. Field structure is fixed after creation. Use a separate register if a different schema is required.</p>
+            <label>Register name<input name="registerName" required maxlength="100" placeholder="e.g. Training nominations"></label>
+            <label>Description<textarea name="description" rows="2" maxlength="500" placeholder="Purpose and coverage"></textarea></label>
+            <div data-custom-field-builder></div>
+            <div class="hr-custom-actions"><button type="button" class="soft-btn" data-custom-add-field>+ Add field</button><button type="button" class="soft-btn" data-custom-cancel-create>Cancel</button><button type="submit" class="primary-btn">Create inactive register</button></div>
+          </form>
+        </section>
+        <section data-custom-register-view hidden>
+          <div class="hr-custom-actions"><button type="button" class="soft-btn" data-custom-back>← All registers</button><button type="button" class="soft-btn" data-custom-reload>Refresh</button></div>
+          <h3 data-custom-title></h3><p data-custom-description></p>
+          <div class="hr-custom-toolbar"><input type="search" aria-label="Search register records" data-custom-search placeholder="Search records…"><select aria-label="Record status" data-custom-filter><option value="all">All statuses</option><option value="Open">Open</option><option value="Closed">Closed</option><option value="Archived">Archived</option></select><button type="button" class="primary-btn" data-custom-add-record>+ Add record</button><button type="button" class="soft-btn" data-custom-xlsx disabled>Export Excel</button></div>
+          <form data-custom-record-form class="hr-custom-form" hidden>
+            <h3>Save record revision</h3><div class="hr-custom-record-fields" data-custom-record-fields></div>
+            <label>Status<select name="recordStatus"><option>Open</option><option>Closed</option><option>Archived</option></select></label>
+            <div class="hr-custom-actions"><button type="button" class="soft-btn" data-custom-cancel-record>Cancel</button><button type="submit" class="primary-btn">Save revision</button></div>
+          </form>
+          <div data-custom-results class="hr-service-results" tabindex="0" aria-label="Custom register results"></div>
+          <div data-custom-history class="hr-custom-history"></div>
+        </section>
+      </div>
+      <footer class="modal-footer"><button type="button" class="soft-btn" data-close-dialog="hrCustomDialog">Close</button></footer>
+    </div>
+  </dialog>
   <dialog id="hrServiceDialog" class="modal hr-service-modal" aria-labelledby="hrServiceTitle">
     <div class="hr-service-sheet">
       <header class="modal-header">
@@ -1227,6 +1287,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
         <label class="security-timeout-field"><span>Sign out after inactivity</span><select id="sessionTimeoutMinutes" required><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30" selected>30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select><small>A warning appears one minute before sign-out. Clicking, typing, scrolling or touching resets the timer.</small></label>
         <div class="security-behaviour-note"><strong>Closing protection remains active</strong><span>Leaving or closing this dashboard ends the session. Reopening always requires login.</span></div>
         <label class="security-timeout-field"><span>Viewer File Register access</span><input id="viewerFileRegisterEnabled" type="checkbox"><small>Administrator-controlled. Requires backend v1.6.8; off by default.</small></label>
+        <section class="hr-sanction-setting hr-review-setting"><strong>Configurable administrative registers</strong><small id="hrCustomSettingsStatus" role="status">Requires unified backend v1.6.12.</small><button id="hrCustomSettingsButton" type="button" class="soft-btn" disabled>Manage custom registers</button></section>
         <section id="hrSanctionSetting" class="hr-sanction-setting">
           <strong>Optional sanctioned-strength module</strong>
           <label><input type="checkbox" disabled> Enable sanctioned-strength and vacancy management</label>
@@ -1295,8 +1356,8 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261206-xlsx-1"></script>
-  <script src="app.js?v=20261206-xlsx-1"></script>
+  <script src="hr-xlsx.js?v=20261206-custom-register-1"></script>
+  <script src="app.js?v=20261206-custom-register-1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
