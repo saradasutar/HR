@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261206-posting-history-1" as="script">
+  <link rel="preload" href="app.js?v=20261207-global-search-1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -562,6 +562,25 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
 .hr-posting-revision{border-bottom:1px solid #dce5e9;padding:6px 0;font-size:12px;overflow-wrap:anywhere}
 .hr-posting-revision p{margin:4px 0}
 }</style>
+<style id="hr-global-search-css">
+@media screen{
+#hrGlobalSearchButton{white-space:nowrap!important;display:inline-flex;align-items:center;gap:5px}
+#hrGlobalSearchButton kbd{font-size:10px;color:#3d5969;background:#edf4f6;border:1px solid #cbdde2;border-radius:4px;padding:1px 4px}
+#hrGlobalSearchDialog{width:min(650px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);overflow:hidden}
+#hrGlobalSearchDialog[open]{display:flex;flex-direction:column}
+.hr-global-body{display:flex;flex-direction:column;min-height:0;padding:12px;gap:8px}
+.hr-global-inputs{display:grid;grid-template-columns:minmax(0,1fr) 145px;gap:6px}
+.hr-global-inputs input,.hr-global-inputs select{width:100%;min-width:0;min-height:40px;background:#fff;border:1px solid #bacfd8;border-radius:7px;color:#173e51;padding:8px;font-size:13px}
+.hr-global-status,.hr-global-help{font-size:11px;color:#496777;margin:0;line-height:1.4}
+.hr-global-results{display:flex;flex-direction:column;gap:3px;overflow:auto;max-height:54dvh;min-height:0}
+.hr-global-result{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:45px;text-align:left;background:#fff;color:#163a4c;border:1px solid transparent;border-radius:7px;padding:7px 9px;cursor:pointer}
+.hr-global-result>span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.hr-global-result strong{font-size:13px}.hr-global-result small{font-size:11px;color:#466574}
+.hr-global-result .hr-global-kind{white-space:nowrap;border-radius:4px;padding:3px 5px;background:#eaf1f4}
+.hr-global-result.is-current,.hr-global-result:hover,.hr-global-result:focus-visible{background:#eaf5f6;border-color:#8eb7c3}
+@media(max-width:600px){#hrGlobalSearchButton kbd{display:none}.hr-global-inputs{grid-template-columns:minmax(0,1fr) 110px}.hr-global-help{display:none}.hr-global-body{padding:8px}}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -612,7 +631,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.8.8</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.8.9</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -675,6 +694,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <div class="topbar-work-actions">
             <button id="addEmployeeButton" class="primary-btn admin-only" type="button"><span aria-hidden="true">＋</span> Add employee</button>
           </div>
+          <button id="hrGlobalSearchButton" class="soft-btn" type="button" aria-haspopup="dialog" title="Search all employees and dashboard tools (Ctrl / Cmd + K)"><span aria-hidden="true">⌕</span> Find anything <kbd>Ctrl K</kbd></button>
           <button id="refreshButton" class="soft-btn" type="button" title="Refresh employee data">↻ <span>Refresh</span></button>
           <div class="user-chip">
             <span id="userInitial" class="avatar">A</span>
@@ -687,7 +707,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.8.8</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.8.9</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -777,7 +797,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <label class="search-box" for="globalSearch">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
             <input id="globalSearch" type="search" placeholder="Search name, code, designation, address, mobile, email…">
-            <kbd>Ctrl / ⌘ K</kbd>
+            <kbd title="Focus employee directory search">Ctrl / ⌘ Shift K</kbd>
           </label>
           <details id="hrQuickFilters" class="hr-quick-filters"><summary>Quick filters <span id="hrQuickFilterCount" aria-live="polite"></span></summary><div class="hr-quick-filter-body">
           <select id="groupFilter" aria-label="Filter by group"><option value="">All groups</option></select>
@@ -947,6 +967,15 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
         </section>
       </div>
       <footer class="modal-footer"><button type="button" class="soft-btn" data-close-dialog="hrCustomDialog">Close</button></footer>
+    </div>
+  </dialog>
+  <dialog id="hrGlobalSearchDialog" class="modal hr-global-search-modal" aria-labelledby="hrGlobalSearchTitle">
+    <header class="modal-header"><div><p class="eyebrow accent">Quick navigation</p><h2 id="hrGlobalSearchTitle">Find anything</h2><p>Search employee names, codes, designations, registers, reports and dashboard actions.</p></div><button type="button" class="modal-close" data-close-dialog="hrGlobalSearchDialog" aria-label="Close global search">×</button></header>
+    <div class="hr-global-body">
+      <div class="hr-global-inputs"><input type="search" data-global-query aria-label="Search employees and dashboard tools" placeholder="Try retirement, employee code, MACP…" autocomplete="off" maxlength="120"><select data-global-category aria-label="Search category"><option value="all">Everything</option><option value="employees">Employees</option><option value="registers">Reports &amp; registers</option><option value="actions">Actions</option></select></div>
+      <p data-global-status role="status" aria-live="polite" class="hr-global-status"></p>
+      <div data-global-results class="hr-global-results" role="group" aria-label="Matching search results"></div>
+      <p class="hr-global-help">↑ ↓ Select · Enter Open · Esc Close · Ctrl / ⌘ K Search</p>
     </div>
   </dialog>
   <dialog id="hrServiceDialog" class="modal hr-service-modal" aria-labelledby="hrServiceTitle">
@@ -1577,8 +1606,8 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261206-posting-history-1"></script>
-  <script src="app.js?v=20261206-posting-history-1"></script>
+  <script src="hr-xlsx.js?v=20261207-global-search-1"></script>
+  <script src="app.js?v=20261207-global-search-1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
