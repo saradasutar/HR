@@ -4867,7 +4867,7 @@ async function hrSanctionSet_(){
   const enabled=setting.querySelector("input").checked;if(!confirm(enabled?"Enable sanctioned-strength management for this HR installation?":"Disable sanctioned-strength management? Saved figures and revisions will be retained.")){hrSanctionVisibility_();return;}
   hrSanctionBusy_=true;hrAdminControls_();
   try{const r=await apiRequest("setSanctionedModule",{enabled});if(token!==state.token)return;if(typeof r?.enabled!=="boolean")throw Error("Server did not confirm module setting.");state.sanctionedModuleEnabled=r.enabled;hrSanctionRecords_.clear();hrSanctionLoaded_=false;hrReportInvalidate_();showToast(r.enabled?"Sanctioned-strength module enabled.":"Module disabled; saved records retained.");}
-  catch(error){if(token===state.token)showToast(friendlyError(error),true);}
+  catch(error){if(token===state.token){hrAdminReady_.sanction=false;if(!hrAdminFailures_.includes("sanction"))hrAdminFailures_.push("sanction");showToast("Setting not confirmed. Refresh before retrying. "+friendlyError(error),true);}}
   finally{if(token===state.token){hrSanctionBusy_=false;hrAdminControls_();}}
 }
 async function hrSanctionLoad_(){
@@ -4928,7 +4928,7 @@ async function hrReviewSet_(kind){
   const enabled=el.querySelector("input").checked;if(!confirm((enabled?"Enable ":"Disable ")+kind.toUpperCase()+" monitoring? Existing records will be retained.")){hrReviewVisibility_();return;}
   hrReviewBusy_=true;hrAdminControls_();
   try{const r=await apiRequest("setPersonnelReviewModule",{kind,enabled});if(token===state.token){if(typeof r?.macp!=="boolean"||typeof r?.apar!=="boolean")throw Error("Server did not confirm module settings.");hrReviewApplySettings_(r);showToast(kind.toUpperCase()+" module "+(r[kind]?"enabled.":"disabled; records retained."));}}
-  catch(e){if(token===state.token)showToast(friendlyError(e),true);}
+  catch(e){if(token===state.token){hrAdminReady_.review=false;if(!hrAdminFailures_.includes("review"))hrAdminFailures_.push("review");showToast("Setting not confirmed. Refresh before retrying. "+friendlyError(e),true);}}
   finally{if(token===state.token){hrReviewBusy_=false;hrAdminControls_();}}
 }
 async function hrReviewLoad_(kind){
@@ -5302,7 +5302,7 @@ function hrAdminControls_(){
   d.querySelector("#viewerFileRegisterEnabled").disabled=blocked||!hrAdminReady_.viewer;
   d.querySelector("[data-admin-save-viewer]").disabled=blocked||!hrAdminReady_.viewer;
   d.querySelector("[data-admin-refresh]").disabled=blocked;
-  d.querySelector("[data-admin-close]").disabled=hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_;
+  d.querySelectorAll("[data-close-dialog=administrationDialog]").forEach(b=>b.disabled=hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_);
   hrSanctionVisibility_();hrReviewVisibility_();hrCustomVisibility_();
   if(blocked)for(const el of d.querySelectorAll("#hrSanctionSetting input,#hrSanctionSetting button,[data-review-setting] input,[data-review-setting] button,#hrCustomSettingsButton"))el.disabled=true;
   const stateLabel=(selector,available,enabled)=>{const el=d.querySelector(selector);if(el){el.textContent=available?(enabled?"Enabled":"Disabled"):"Backend update required";el.dataset.state=available?(enabled?"active":"inactive"):"unavailable";}};
@@ -5350,8 +5350,8 @@ function hrAdminInit_(){
     const enabled=d.querySelector("#viewerFileRegisterEnabled").checked;
     if(!hrAdminReady_.viewer||hrAdminBusy_||!confirm((enabled?"Allow":"Remove")+" view-only access to the File Register?"))return;
     hrAdminSave_("viewer","saveHRModulePermissions",{viewerFileRegister:enabled},response=>{
-      if(typeof response?.viewerFileRegister!=="boolean")throw Error("Permission save not confirmed.");
-      d.querySelector("#viewerFileRegisterEnabled").checked=response.viewerFileRegister;showToast("File Register access setting saved.");
+      const permissions=response?.permissions||response;if(typeof permissions?.viewerFileRegister!=="boolean")throw Error("Permission save not confirmed.");
+      d.querySelector("#viewerFileRegisterEnabled").checked=permissions.viewerFileRegister;showToast("File Register access setting saved.");
     });
   });
   d.querySelector("[data-admin-save-file]").addEventListener("click",()=>{
@@ -5360,8 +5360,8 @@ function hrAdminInit_(){
     if(spreadsheetUrl&&!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9_-]+(?:[/?#]|$)/.test(spreadsheetUrl)){refs.securitySettingsError.textContent="Enter a valid Google Sheets link or leave blank.";return;}
     if(!confirm("Change the File Register spreadsheet location? Existing records are not automatically migrated."))return;
     hrAdminSave_("file","saveFileRegisterSettings",{spreadsheetUrl},response=>{
-      if(typeof response?.spreadsheetId!=="string")throw Error("Storage setting not confirmed.");
-      refs.fileRegisterSpreadsheetUrl.value=response.spreadsheetId?"https://docs.google.com/spreadsheets/d/"+response.spreadsheetId+"/edit":"";showToast("File Register location saved.");
+      const settings=response?.settings||response;if(typeof settings?.spreadsheetId!=="string")throw Error("Storage setting not confirmed.");
+      refs.fileRegisterSpreadsheetUrl.value=settings.spreadsheetId?"https://docs.google.com/spreadsheets/d/"+settings.spreadsheetId+"/edit":"";showToast("File Register location saved.");
     });
   });
   d.addEventListener("cancel",e=>{if(hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_)e.preventDefault();});
