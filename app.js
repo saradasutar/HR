@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.8.3",
+    FRONTEND_VERSION: "1.8.4",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -468,7 +468,7 @@ function showDashboard() {
 }
 
 function showLogin() {
-  for(const id of ["hrHeaderMenu","hrDirectoryTools","hrQuickFilters"]){const detail=document.getElementById(id);if(detail)detail.open=false;}
+  for(const id of ["hrHeaderMenu","hrDirectoryTools","hrQuickFilters","hrSecondaryNav"]){const detail=document.getElementById(id);if(detail)detail.open=false;}
   hrHealthReset_();
   hrAdminReportReset_();
   hrAlertReset_();
@@ -5278,3 +5278,22 @@ function hrBackupCentreInit_(){
   hrBackupCentreVisibility_();
 }
 document.addEventListener("DOMContentLoaded",hrBackupCentreInit_);
+
+
+/* A quiet navigation shell: keep everyday actions visible and move
+   infrequent admin actions into a disclosure, without changing permissions. */
+function hrSimpleNavInit_(){
+  const nav=document.getElementById("hrSecondaryNav");
+  if(nav){
+    nav.addEventListener("click",event=>{
+      if(event.target.closest("button.sidebar-nav-item")&&isMobileSidebarWidth())closeMobileSidebar();
+    });
+    nav.addEventListener("keydown",event=>{
+      if(event.key==="Escape"&&nav.open){event.preventDefault();nav.open=false;nav.querySelector("summary")?.focus();}
+    });
+  }
+  // One real password action in Settings; remove only its duplicate floating presentation.
+  const password=document.getElementById("changePasswordButton");
+  if(password)password.classList.add("hr-password-in-menu");
+}
+document.addEventListener("DOMContentLoaded",hrSimpleNavInit_);
