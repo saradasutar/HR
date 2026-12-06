@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.7.9",
+    FRONTEND_VERSION: "1.8.0",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -532,6 +532,8 @@ function applyEmployeePayload(e, t = {}) {
   if (!Array.isArray(e && e.employees) || e.employees.some(row => !row || typeof row !== "object" || Array.isArray(row))) throw Object.assign(new Error("The backend response did not contain an employee list."), {
     code: "INVALID_RESPONSE"
   });
+  state.customRegistersAvailable = e.customRegistersAvailable === true;
+  hrCustomVisibility_();
   state.personnelReviewAvailable = e.personnelReviewAvailable === true;
   hrReviewApplySettings_(e.personnelReviewSettings||{});
   state.workArchiveEnabled = e.workArchiveEnabled === true;
@@ -3724,6 +3726,7 @@ async function createBackup() {
 async function openAdministrationSettings() {
   if ("admin" === state.role) {
     refs.securitySettingsError.textContent = "", refs.sessionTimeoutMinutes.value = String(normalizeSessionTimeoutMinutes(state.sessionTimeoutMinutes)), refs.administrationDialog.showModal();
+    hrCustomVisibility_();
     hrSanctionVisibility_();
     if(state.sanctionedModuleAvailable)hrSanctionSettingLoad_();
     hrReviewVisibility_();if(state.personnelReviewAvailable)hrReviewSettingsLoad_();
@@ -4133,6 +4136,7 @@ let hrRegisterHeaders_=[];
 let hrRegisterSanction_=new Map();
 let hrRegisterMode_="retirement";
 function hrRegisterReset_(){
+  hrCustomReset_();
   hrReviewReset_();
   hrSanctionReset_();
   hrRegisterRows_=[];hrRegisterHeaders_=[];hrRegisterSanction_.clear();hrRegisterMode_="retirement";
@@ -5013,3 +5017,143 @@ function hrXlsxInit_(){
   for(const [selector,handler] of [["#hrDirectoryXlsx",hrDirectoryXlsx_],["#hrReportXlsx",hrReportXlsx_],["[data-service-xlsx]",hrServiceXlsx_],["[data-work-xlsx]",hrWorkXlsx_]])document.querySelector(selector)?.addEventListener("click",handler);
 }
 document.addEventListener("DOMContentLoaded",hrXlsxInit_);
+
+
+/* Configurable administrative registers. Definitions are immutable schemas;
+   activation and record changes create private, backend-controlled revisions. */
+let hrCustomDefinitions_=[],hrCustomCurrent_=null,hrCustomRecords_=[],hrCustomVisibleRows_=[],hrCustomBusy_=false,hrCustomGeneration_=0,hrCustomLoaded_=false,hrCustomHistoryRows_=[];
+function hrCustomAvailable_(){return Boolean(state.token&&state.role==="admin"&&state.customRegistersAvailable===true&&!refs.dashboardView.hidden);}
+function hrCustomVisibility_(){
+  const available=hrCustomAvailable_();
+  const b=document.getElementById("hrCustomButton"),a=document.getElementById("hrCustomSettingsButton"),s=document.getElementById("hrCustomSettingsStatus");
+  if(b)b.hidden=!available;if(a)a.disabled=!available;if(s)s.textContent=available?"Create inactive registers, then activate only those needed.":"Requires unified backend v1.6.12.";
+}
+function hrCustomReset_(){
+  hrCustomGeneration_++;state.customRegistersAvailable=false;hrCustomDefinitions_=[];hrCustomCurrent_=null;hrCustomRecords_=[];hrCustomVisibleRows_=[];hrCustomHistoryRows_=[];hrCustomBusy_=false;hrCustomLoaded_=false;
+  const d=document.getElementById("hrCustomDialog");if(d){if(d.open)d.close();for(const s of ["[data-custom-definitions]","[data-custom-results]","[data-custom-history]","[data-custom-record-fields]","[data-custom-field-builder]"])d.querySelector(s).textContent="";d.querySelector("[data-custom-create-form]").reset();d.querySelector("[data-custom-record-form]").reset();d.querySelector("[data-custom-search]").value="";d.querySelector("[data-custom-filter]").value="all";d.querySelector("[data-custom-status]").textContent="";}
+  hrCustomVisibility_();
+}
+function hrCustomDialog_(){return document.getElementById("hrCustomDialog");}
+function hrCustomStatus_(message){const d=hrCustomDialog_();if(d?.open)d.querySelector("[data-custom-status]").textContent=message;}
+function hrCustomAcceptDefs_(r){if(!Array.isArray(r.registers))throw Error("Invalid register definition response.");hrCustomDefinitions_=r.registers;}
+function hrCustomHome_(){
+  const d=hrCustomDialog_();if(!d?.open||!hrCustomAvailable_())return;
+  hrCustomCurrent_=null;hrCustomRecords_=[];hrCustomVisibleRows_=[];hrCustomHistoryRows_=[];hrCustomLoaded_=false;
+  d.querySelector("[data-custom-register-view]").hidden=true;d.querySelector("[data-custom-create-form]").hidden=true;d.querySelector("[data-custom-record-form]").hidden=true;d.querySelector("[data-custom-history]").textContent="";d.querySelector("[data-custom-record-fields]").textContent="";
+  d.querySelector("[data-custom-home]").hidden=false;
+  const target=d.querySelector("[data-custom-definitions]");
+  target.innerHTML=hrCustomDefinitions_.length?hrCustomDefinitions_.map((r,i)=>'<article class="hr-custom-item"><div><strong>'+escapeHtml(r.name)+'</strong><small>'+escapeHtml((r.active?"Active":"Inactive")+" · "+r.fields.length+" fields"+(r.description?" · "+r.description:""))+'</small></div><div class="hr-custom-actions">'+(r.active?'<button type="button" data-custom-open="'+i+'">Open register</button>':"")+'<button type="button" data-custom-toggle="'+i+'">'+(r.active?"Deactivate":"Activate")+'</button></div></article>').join(""):'<p>No configurable registers have been created.</p>';
+  hrCustomStatus_(hrCustomDefinitions_.length+" configured registers · "+hrCustomDefinitions_.filter(r=>r.active).length+" active.");
+}
+async function hrCustomRequest_(action,data,accept){
+  if(!hrCustomAvailable_()||hrCustomBusy_)return;
+  const token=state.token,generation=++hrCustomGeneration_,d=hrCustomDialog_();hrCustomBusy_=true;
+  d.querySelectorAll("button[type=submit]").forEach(b=>b.disabled=true);
+  hrCustomStatus_("Processing…");
+  try{const r=await apiRequest(action,data);if(token===state.token&&generation===hrCustomGeneration_&&d.open&&hrCustomAvailable_())accept(r);}
+  catch(error){if(token===state.token&&generation===hrCustomGeneration_&&d.open){hrCustomStatus_("Operation not confirmed. "+friendlyError(error));showToast(friendlyError(error),true);}}
+  finally{if(token===state.token&&generation===hrCustomGeneration_){hrCustomBusy_=false;d.querySelectorAll("button[type=submit]").forEach(b=>b.disabled=false);}}
+}
+function hrCustomRefresh_(){return hrCustomRequest_("getCustomRegisters",{},r=>{hrCustomAcceptDefs_(r);hrCustomHome_();});}
+function hrCustomFieldBuilder_(label="",type="text",required=false,options=""){
+  const box=hrCustomDialog_().querySelector("[data-custom-field-builder]");
+  if(box.children.length>=12){showToast("Up to 12 fields per register.",true);return;}
+  const row=document.createElement("div");row.className="hr-custom-field";
+  row.innerHTML='<label>Field label<input data-field-label maxlength="60" required></label><label>Type<select data-field-type><option value="text">Text / identifier</option><option value="longtext">Long text</option><option value="date">Date</option><option value="number">Number</option><option value="choice">Choice list</option></select></label><label class="hr-custom-required"><input type="checkbox" data-field-required> Required</label><label data-field-options-wrap hidden>Choices (one per line)<textarea data-field-options rows="2" maxlength="1700"></textarea></label><button type="button" class="soft-btn" data-field-remove>Remove</button>';
+  row.querySelector("[data-field-label]").value=label;row.querySelector("[data-field-type]").value=type;row.querySelector("[data-field-required]").checked=required;row.querySelector("[data-field-options]").value=options;
+  row.querySelector("[data-field-options-wrap]").hidden=type!=="choice";
+  box.append(row);
+}
+function hrCustomCreateForm_(){
+  if(hrCustomBusy_||!hrCustomAvailable_())return;
+  const f=hrCustomDialog_().querySelector("[data-custom-create-form]");f.reset();f.querySelector("[data-custom-field-builder]").textContent="";hrCustomFieldBuilder_("Subject","text",true);hrCustomFieldBuilder_("Reference","text");hrCustomFieldBuilder_("Target date","date");hrCustomFieldBuilder_("Remarks","longtext");f.hidden=false;
+}
+function hrCustomCreateSubmit_(e){
+  e.preventDefault();const f=e.currentTarget;if(!f.reportValidity()||hrCustomBusy_)return;
+  const fields=Array.from(f.querySelectorAll(".hr-custom-field")).map(row=>({label:row.querySelector("[data-field-label]").value.trim(),type:row.querySelector("[data-field-type]").value,required:row.querySelector("[data-field-required]").checked,options:row.querySelector("[data-field-options]").value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)}));
+  if(!fields.length){hrCustomStatus_("Define at least one field.");return;}
+  if(!confirm("Create this register with an inactive setting? Field definitions will be fixed after creation to preserve record consistency."))return;
+  hrCustomRequest_("createCustomRegister",{name:f.elements.registerName.value.trim(),description:f.elements.description.value.trim(),fields},r=>{hrCustomAcceptDefs_(r);hrCustomHome_();showToast("Register created inactive. Activate it when required.");});
+}
+function hrCustomOpen_(id){
+  return hrCustomRequest_("getCustomRegisterRecords",{id},r=>{
+    if(!r.definition?.active||!Array.isArray(r.records))throw Error("Invalid active register response.");
+    hrCustomCurrent_=r.definition;hrCustomRecords_=r.records;hrCustomLoaded_=true;hrCustomHistoryRows_=[];
+    const d=hrCustomDialog_();d.querySelector("[data-custom-home]").hidden=true;d.querySelector("[data-custom-register-view]").hidden=false;d.querySelector("[data-custom-record-form]").hidden=true;d.querySelector("[data-custom-history]").textContent="";d.querySelector("[data-custom-search]").value="";d.querySelector("[data-custom-filter]").value="all";hrCustomRenderRecords_();
+  });
+}
+function hrCustomRenderRecords_(){
+  const d=hrCustomDialog_(),def=hrCustomCurrent_;if(!d?.open||!def?.active||!hrCustomAvailable_()||!hrCustomLoaded_)return;
+  const query=d.querySelector("[data-custom-search]").value.trim().toLowerCase(),filter=d.querySelector("[data-custom-filter]").value;
+  hrCustomVisibleRows_=hrCustomRecords_.filter(r=>(filter==="all"||r.status===filter)&&(!query||[r.status,r.updatedBy,...Object.values(r.values||{})].join(" ").toLowerCase().includes(query))).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  d.querySelector("[data-custom-title]").textContent=def.name;d.querySelector("[data-custom-description]").textContent=def.description||"Administrative register";
+  hrCustomStatus_(hrCustomVisibleRows_.length+" matching of "+hrCustomRecords_.length+" records · "+hrCustomRecords_.filter(r=>r.status==="Open").length+" open");
+  const table=d.querySelector("[data-custom-results]");
+  table.innerHTML=hrCustomVisibleRows_.length?'<table><thead><tr><th>Sl No.</th>'+def.fields.map(f=>'<th>'+escapeHtml(f.label)+'</th>').join("")+'<th>Status</th><th>Updated at IST</th><th>Updated by</th><th>Action</th></tr></thead><tbody>'+hrCustomVisibleRows_.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+def.fields.map(f=>'<td>'+escapeHtml(r.values?.[f.key]??"")+'</td>').join("")+'<td>'+escapeHtml(r.status)+'</td><td>'+escapeHtml(r.updatedAt)+'</td><td>'+escapeHtml(r.updatedBy)+'</td><td><button type="button" data-custom-edit="'+i+'">Edit</button> <button type="button" data-custom-revisions="'+i+'">History</button></td></tr>').join("")+'</tbody></table>':'<p>No matching records.</p>';
+  d.querySelector("[data-custom-xlsx]").disabled=!hrCustomVisibleRows_.length;
+}
+function hrCustomEdit_(record){
+  if(!hrCustomAvailable_()||!hrCustomCurrent_?.active||hrCustomBusy_)return;
+  const f=hrCustomDialog_().querySelector("[data-custom-record-form]"),target=f.querySelector("[data-custom-record-fields]");f.reset();target.textContent="";f.dataset.recordId=record?.id||"";f.dataset.revision=record?.revision||"";
+  for(const field of hrCustomCurrent_.fields){
+    const label=document.createElement("label"),span=document.createElement("span");span.textContent=field.label+(field.required?" *":"");label.append(span);
+    let input;
+    if(field.type==="choice"){input=document.createElement("select");input.add(new Option("Choose…",""));for(const v of field.options)input.add(new Option(v,v));}
+    else if(field.type==="longtext"){input=document.createElement("textarea");input.rows=3;input.maxLength=2000;}
+    else{input=document.createElement("input");input.type=field.type==="date"?"date":field.type==="number"?"number":"text";if(field.type==="number"){input.step="any";input.min="-1000000000000";input.max="1000000000000";}else if(field.type==="text")input.maxLength=500;}
+    input.name=field.key;input.required=field.required;input.value=record?.values?.[field.key]??"";label.append(input);target.append(label);
+  }
+  f.elements.recordStatus.value=record?.status||"Open";f.hidden=false;target.querySelector("input,select,textarea")?.focus();
+}
+function hrCustomRecordSubmit_(e){
+  e.preventDefault();const f=e.currentTarget,def=hrCustomCurrent_;if(!def?.active||!f.reportValidity()||hrCustomBusy_)return;
+  const values=Object.fromEntries(def.fields.map(field=>[field.key,f.elements[field.key].value]));
+  hrCustomRequest_("saveCustomRegisterRecord",{id:def.id,definitionRevision:def.revision,recordId:f.dataset.recordId||"",revision:f.dataset.revision||"",status:f.elements.recordStatus.value,values},r=>{if(!r.definition?.active||!Array.isArray(r.records))throw Error("Invalid record response.");hrCustomCurrent_=r.definition;hrCustomRecords_=r.records;f.hidden=true;hrCustomDialog_().querySelector("[data-custom-history]").textContent="";hrCustomHistoryRows_=[];hrCustomRenderRecords_();showToast("Record revision saved.");});
+}
+function hrCustomHistory_(record){
+  if(!record||!hrCustomCurrent_?.active)return;
+  hrCustomRequest_("getCustomRegisterHistory",{id:hrCustomCurrent_.id,recordId:record.id},r=>{
+    if(!Array.isArray(r.records))throw Error("Invalid history response.");
+    hrCustomHistoryRows_=r.records;
+    const d=hrCustomDialog_(),target=d.querySelector("[data-custom-history]"),fields=hrCustomCurrent_.fields;
+    target.innerHTML='<h3>Record revision history'+(r.truncated?" — latest 200":"")+'</h3><button type="button" data-custom-history-close>Close history</button>'+r.records.map(rev=>'<article class="hr-custom-item"><div><strong>'+escapeHtml(rev.updatedAt+" IST · "+rev.status)+'</strong><small>'+escapeHtml(rev.updatedBy)+'</small><dl>'+fields.map(f=>'<dt>'+escapeHtml(f.label)+'</dt><dd>'+escapeHtml(rev.values?.[f.key]??"")+'</dd>').join("")+'</dl></div></article>').join("");
+    hrCustomStatus_("Showing "+r.records.length+" revisions"+(r.truncated?"; older revisions retained in the spreadsheet.":"."));
+  });
+}
+function hrCustomExport_(){
+  const def=hrCustomCurrent_;if(!hrCustomAvailable_()||!def?.active||!hrCustomLoaded_||!hrCustomDialog_().open)return;
+  const headers=["Sl No.",...def.fields.map(f=>f.label),"Status","Updated at IST","Updated by"];
+  const rows=hrCustomVisibleRows_.map((r,i)=>[i+1,...def.fields.map(f=>r.values?.[f.key]??""),r.status,r.updatedAt,r.updatedBy]);
+  hrXlsxDownload_({headers,rows,numericColumns:[0,...def.fields.flatMap((f,i)=>f.type==="number"?[i+1]:[])],title:def.name,basis:"Current saved revisions of active configurable register. Archived records retained.",filters:hrCustomDialog_().querySelector("[data-custom-search]").value+" · "+hrCustomDialog_().querySelector("[data-custom-filter]").value,filename:"HR_Register_"+def.name.replace(/[^a-z0-9]+/gi,"_").slice(0,80)});
+}
+function hrCustomInit_(){
+  const d=hrCustomDialog_();if(!d)return;
+  const launch=()=>{if(!hrCustomAvailable_()||hrCustomBusy_)return;if(refs.administrationDialog.open)refs.administrationDialog.close();if(isMobileSidebarWidth())closeMobileSidebar();if(!d.open)d.showModal();hrCustomHome_();hrCustomRefresh_();};
+  document.getElementById("hrCustomButton")?.addEventListener("click",launch);document.getElementById("hrCustomSettingsButton")?.addEventListener("click",launch);
+  d.querySelector("[data-custom-create-form]").addEventListener("submit",hrCustomCreateSubmit_);
+  d.querySelector("[data-custom-record-form]").addEventListener("submit",hrCustomRecordSubmit_);
+  d.querySelector("[data-custom-search]").addEventListener("input",hrCustomRenderRecords_);
+  d.querySelector("[data-custom-filter]").addEventListener("change",hrCustomRenderRecords_);
+  d.addEventListener("change",e=>{if(e.target.matches("[data-field-type]"))e.target.closest(".hr-custom-field").querySelector("[data-field-options-wrap]").hidden=e.target.value!=="choice";});
+  d.addEventListener("click",e=>{
+    if(!hrCustomAvailable_()||hrCustomBusy_)return;const b=e.target.closest("button");if(!b)return;
+    if(b.hasAttribute("data-custom-refresh")){hrCustomRefresh_();return;}
+    if(b.hasAttribute("data-custom-new")){hrCustomCreateForm_();return;}
+    if(b.hasAttribute("data-custom-add-field")){hrCustomFieldBuilder_();return;}
+    if(b.hasAttribute("data-field-remove")){b.closest(".hr-custom-field").remove();return;}
+    if(b.hasAttribute("data-custom-cancel-create")){d.querySelector("[data-custom-create-form]").hidden=true;return;}
+    if(b.hasAttribute("data-custom-open")){const r=hrCustomDefinitions_[Number(b.dataset.customOpen)];if(r?.active)hrCustomOpen_(r.id);return;}
+    if(b.hasAttribute("data-custom-toggle")){const r=hrCustomDefinitions_[Number(b.dataset.customToggle)];if(r&&confirm((r.active?"Deactivate ":"Activate ")+r.name+"? Saved records are retained."))hrCustomRequest_("setCustomRegister",{id:r.id,revision:r.revision,active:!r.active},x=>{hrCustomAcceptDefs_(x);hrCustomHome_();});return;}
+    if(b.hasAttribute("data-custom-back")){hrCustomRefresh_();return;}
+    if(b.hasAttribute("data-custom-reload")&&hrCustomCurrent_){hrCustomOpen_(hrCustomCurrent_.id);return;}
+    if(b.hasAttribute("data-custom-add-record")){hrCustomEdit_(null);return;}
+    if(b.hasAttribute("data-custom-edit")){hrCustomEdit_(hrCustomVisibleRows_[Number(b.dataset.customEdit)]);return;}
+    if(b.hasAttribute("data-custom-revisions")){hrCustomHistory_(hrCustomVisibleRows_[Number(b.dataset.customRevisions)]);return;}
+    if(b.hasAttribute("data-custom-cancel-record")){d.querySelector("[data-custom-record-form]").hidden=true;return;}
+    if(b.hasAttribute("data-custom-history-close")){d.querySelector("[data-custom-history]").textContent="";hrCustomHistoryRows_=[];hrCustomRenderRecords_();return;}
+    if(b.hasAttribute("data-custom-xlsx"))hrCustomExport_();
+  });
+  d.addEventListener("close",()=>{hrCustomGeneration_++;hrCustomBusy_=false;hrCustomDefinitions_=[];hrCustomCurrent_=null;hrCustomRecords_=[];hrCustomVisibleRows_=[];hrCustomHistoryRows_=[];hrCustomLoaded_=false;d.querySelector("[data-custom-definitions]").textContent="";d.querySelector("[data-custom-results]").textContent="";d.querySelector("[data-custom-history]").textContent="";d.querySelector("[data-custom-record-fields]").textContent="";d.querySelector("[data-custom-field-builder]").textContent="";d.querySelector("[data-custom-create-form]").reset();d.querySelector("[data-custom-record-form]").reset();d.querySelector("[data-custom-status]").textContent="";d.querySelectorAll("button[type=submit]").forEach(b=>b.disabled=false);});
+  hrCustomVisibility_();
+}
+document.addEventListener("DOMContentLoaded",hrCustomInit_);
