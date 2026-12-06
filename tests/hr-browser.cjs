@@ -82,6 +82,20 @@ async function run(browser,port,role,viewport){
   await page.locator("#password").fill("synthetic-test-only");
   await page.locator("#loginButton").click();
   await visible(page,"#dashboardView");
+  if(viewport.width<900){
+    await page.locator("#hrMobileCards").getByText("Synthetic Employee",{exact:true}).waitFor({timeout:12000});
+    assert.equal(await page.locator("#employeeTableWrap").isVisible(),false);
+    assert.equal(await page.locator("[data-mobile-edit]").count(),role==="admin"?1:0);
+    assert.equal(await page.locator(".hr-mobile-shortcuts button").count(),5);
+    assert.equal(await page.locator(".hr-mobile-shortcuts").evaluate(el=>getComputedStyle(el).position),"fixed");
+    await page.locator("[data-mobile-profile]").first().click();await visible(page,"#employeeDetailsDialog");await close(page,"employeeDetailsDialog");
+    await page.locator("[data-mobile-view=table]").click();await visible(page,"#employeeTableWrap");
+    await page.locator("[data-mobile-view=cards]").click();await visible(page,"#hrMobileDirectory");
+    await page.locator("[data-mobile-view=table]").click();
+    await page.locator("#hrMobileMenuButton").click();
+    assert.equal(await page.locator("#dashboardSidebar").evaluate(el=>el.classList.contains("mobile-open")),true);
+    await page.locator("#sidebarBackdrop").click();
+  }
   await page.locator("#tableBody").getByText("Synthetic Employee",{exact:true}).waitFor({timeout:12000});
   await page.locator("#hrDirectoryTools > summary").click();
   await verifyXlsxDownload(page,"#hrDirectoryXlsx");
@@ -259,6 +273,7 @@ async function run(browser,port,role,viewport){
   }
   await page.locator("#logoutButton").click();await visible(page,"#loginView");
   assert.equal(await page.locator("#tableBody").textContent(),"");
+  assert.equal(await page.locator("#hrMobileCards").textContent(),"");
   assert.equal(await page.locator("#reportTableBody").textContent(),"");
   assert.equal(await page.locator("#hrAlertStrip").isVisible(),false);
   assert.deepEqual(errors,[],"Unexpected browser JavaScript errors");
