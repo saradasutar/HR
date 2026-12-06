@@ -1,7 +1,7 @@
 // Synthetic regression checks. No employee data, credentials, or network requests.
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
 const js=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8");
-const names=["toIsoDate","toIsoLocal","parseDate","hrProfileDate_","hrProfileMonths_","hrProfileDuration_","hrWorkParse_","hrWorkEncode_","hrWorkLabels_","hrAlertMatches_","hrTrustedApiOrigin_","hrTrustedApiMessage_","hrTrustedBackupUrl_","strengthStatus","hrRecordedStrength_","hrRetirementToday_","isPresentStrengthStatus","hrIntegrityBuild_","csvEscape","hrAdminCsvSafe_","hrAdminReportSpec_","hrAttentionDays_"];
+const names=["toIsoDate","toIsoLocal","parseDate","hrProfileDate_","hrProfileMonths_","hrProfileDuration_","hrWorkParse_","hrWorkEncode_","hrWorkLabels_","hrAlertMatches_","hrTrustedApiOrigin_","hrTrustedApiMessage_","hrTrustedBackupUrl_","strengthStatus","hrRecordedStrength_","hrRetirementToday_","isPresentStrengthStatus","hrIntegrityBuild_","csvEscape","hrAdminCsvSafe_","hrAdminReportSpec_","hrAttentionDays_","formatDate","hrServicePrintData_"];
 const context=vm.createContext({URL,console,STRENGTH_STATUSES:["Present","Relieved","Transferred","Retired","Present Oth Off","Relieved Oth Off","Transferred Oth Off","Retired Oth Off"]});
 for(const name of names){
   const match=js.match(new RegExp("^function "+name+"\\([^\\n]*\\) ?\\{[\\s\\S]*?^\\}","m"));
@@ -81,3 +81,22 @@ for(const source of [html,fallback]){
 assert.equal([...html.matchAll(/id="changePasswordButton"/g)].length,1);
 assert.equal([...html.matchAll(/class="hr-mobile-shortcuts"[\s\S]*?<\/nav>/g)][0][0].match(/data-hr-shortcut=/g).length,4);
 console.log("Case-insensitive HR entry routing, query/hash preservation, mobile shortcut count and password control verified.");
+
+
+// Service profile contains only allow-listed service particulars and never copies raw custom data.
+context.employee={"Employee Name":"Synthetic Officer","Employee Code":"00001",Designation:"Test Officer",Grp:"B","Strength Status":"Present",DoR:"2026-12-05","DoJ Govt":"1990-01-01","DoJ in Current Office":"2020-01-01","Relieving Date":"","Mob":"PRIVATE_MOBILE","Email":"PRIVATE_EMAIL","Present/Permanent Address":"PRIVATE_ADDRESS","REMARK ADMN":"PRIVATE_REMARK","Pending Work":"PRIVATE_PENDING","DoB":"PRIVATE_BIRTH"};
+let profile=plain('hrServicePrintData_(employee,"2026-12-06")');
+assert.equal(profile.status,"Retired");
+assert.ok(profile.notes.some(note=>note.includes("Automatic retirement display")));
+assert.ok(profile.rows.some(row=>row[0]==="Actual recorded relieving date"&&row[1]==="Not recorded"));
+assert.ok(!JSON.stringify(profile).includes("PRIVATE_"));
+assert.equal(context.employee["Strength Status"],"Present");
+context.employee.DoR="2026-02-30";
+profile=plain('hrServicePrintData_(employee,"2026-12-06")');
+assert.equal(profile.status,"Present");
+assert.ok(profile.rows.some(row=>row[1]==="Invalid date — verify"));
+context.employee.DoR="2026-12-05";context.employee["Strength Status"]="Transferred";
+profile=plain('hrServicePrintData_(employee,"2026-12-06")');
+assert.equal(profile.status,"Transferred");
+assert.equal(profile.metrics[0][1],"Not available");
+console.log("Service profile privacy, retirement boundary, invalid dates and preservation of saved records verified.");
