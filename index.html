@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261206-retirement-1" as="script">
+  <link rel="preload" href="app.js?v=20261206-backup-centre-1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -432,6 +432,20 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
 .hr-auto-retired-label{font-size:10px;font-weight:600;border:1px solid currentColor;border-radius:4px;padding:0 3px;margin-left:3px;white-space:nowrap}
 .hr-retirement-note{font-size:12px;line-height:1.5;margin:0 0 8px;padding:8px 10px;border:1px solid #d3dce4;border-radius:6px;color:#354e60;background:#f5f8fa}
 </style>
+<style id="hr-backup-centre">
+@media screen{
+#hrBackupCentreDialog{width:min(960px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}
+#hrBackupCentreDialog .hr-service-body{overflow:auto;min-height:0}
+#hrBackupCentreDialog .hr-custom-actions{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:8px 0}
+#hrBackupCentreDialog .hr-custom-list{display:grid;gap:7px}
+#hrBackupCentreDialog .hr-custom-item{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:8px;border:1px solid #ccdce2;border-radius:8px;padding:12px;background:#fff}
+#hrBackupCentreDialog .hr-custom-item>div:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+#hrBackupCentreDialog .hr-custom-item small{display:block;color:#426270;margin:4px 0}
+#hrBackupCentreDialog .hr-custom-item p,#hrBackupCentreDialog .hr-backup-guidance p{font-size:12px;line-height:1.5;margin:5px 0}
+#hrBackupCentreDialog .hr-backup-guidance{border:1px solid #d3dce4;border-radius:8px;padding:10px;background:#f5f8fa;margin:10px 0}
+#hrBackupCentreDialog button{min-height:36px}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -482,7 +496,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.8.1</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.8.2</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -552,7 +566,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.8.1</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.8.2</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -774,6 +788,19 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
     </div>
   </dialog>
 
+  <dialog id="hrBackupCentreDialog" class="modal hr-service-modal hr-custom-modal" aria-labelledby="hrBackupCentreTitle">
+    <div class="hr-service-sheet">
+      <header class="modal-header"><div><p class="eyebrow accent">Administrator only</p><h2 id="hrBackupCentreTitle">Backup &amp; Recovery Centre</h2><p>Private Drive snapshots and non-destructive recovery review.</p></div><button type="button" class="modal-close" data-close-dialog="hrBackupCentreDialog" aria-label="Close backup centre">×</button></header>
+      <div class="hr-service-body">
+        <p data-backup-coverage class="hr-service-status"></p>
+        <p data-backup-status class="hr-service-status" role="status" aria-live="polite"></p>
+        <div class="hr-custom-actions"><button type="button" class="primary-btn" data-backup-create>Create verified snapshot</button><button type="button" class="soft-btn" data-backup-refresh>Refresh list</button><button type="button" class="soft-btn" data-backup-legacy>Existing CSV backup</button></div>
+        <div class="hr-backup-guidance"><strong>Recovery procedure</strong><p>Reverify the chosen snapshot, open the private backup copy and inspect its records. Work from a separate copy when correcting data. Restore selected verified records only after approval and a fresh backup of the live database. Never edit the verified snapshot itself.</p><p>No automatic overwrite, deletion or change to the live workbook is performed.</p></div>
+        <div data-backup-list class="hr-custom-list"></div>
+      </div>
+      <footer class="modal-footer"><button type="button" class="soft-btn" data-close-dialog="hrBackupCentreDialog">Close</button></footer>
+    </div>
+  </dialog>
   <dialog id="hrCustomDialog" class="modal hr-service-modal hr-custom-modal" aria-labelledby="hrCustomTitle">
     <div class="hr-service-sheet">
       <header class="modal-header"><div><p class="eyebrow accent">Optional administration tools</p><h2 id="hrCustomTitle">Custom Registers</h2><p>Create, activate and maintain additional registers as required.</p></div><button type="button" class="modal-close" data-close-dialog="hrCustomDialog" aria-label="Close custom registers">×</button></header>
@@ -1360,8 +1387,8 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261206-retirement-1"></script>
-  <script src="app.js?v=20261206-retirement-1"></script>
+  <script src="hr-xlsx.js?v=20261206-backup-centre-1"></script>
+  <script src="app.js?v=20261206-backup-centre-1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
