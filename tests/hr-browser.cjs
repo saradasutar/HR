@@ -17,8 +17,8 @@ const employee={"Sl No.":"1","Employee Name":"Synthetic Employee","Employee Code
 const bootstrap={version:"1.6.8",employees:[employee],columns,customColumns:[{key:"Pending Work",label:"Pending Work"},{key:"Completed Work History",label:"Completed Work History"}],columnLabels:{},sessionTimeoutMinutes:30};
 async function mock(page,port,role){
   let layout={revision:"default",nav:["hrAttentionButton","hrWorkButton","workDiaryButton","hrServiceButton","reportsButton","stickyNotesButton","fileRegisterButton","fr56Open","hrCustomButton","hrHealthButton"],pinned:5,cards:["total","present","present-sensitive","present-nonsensitive","retiring-24","group-B"],showAlerts:true,showQuickDiary:true};
-  const authorizedBootstrap={...bootstrap,workspaceLayout:layout,workspaceLayoutAvailable:role==="admin",customRegistersAvailable:role==="admin",sanctionedModuleAvailable:role==="admin",sanctionedModuleEnabled:false,personnelReviewAvailable:role==="admin",personnelReviewSettings:{macp:false,apar:false}};
-  let definitions=[],records=[],sanctioned=false,review={macp:false,apar:false},viewer=false,storage="",timeout=30;const writes=[];
+  const authorizedBootstrap={...bootstrap,postingModuleAvailable:role==="admin",postingModuleEnabled:false,workspaceLayout:layout,workspaceLayoutAvailable:role==="admin",customRegistersAvailable:role==="admin",sanctionedModuleAvailable:role==="admin",sanctionedModuleEnabled:false,personnelReviewAvailable:role==="admin",personnelReviewSettings:{macp:false,apar:false}};
+  let postingEnabled=false,postings=[],postingRevisions=[];let definitions=[],records=[],sanctioned=false,review={macp:false,apar:false},viewer=false,storage="",timeout=30;const writes=[];
   await page.route("**/*",async route=>{
     const url=new URL(route.request().url());
     if(url.hostname==="127.0.0.1"&&url.port===String(port))return route.continue();
@@ -30,6 +30,11 @@ async function mock(page,port,role){
     if(role==="admin"){
       const input=request.data||{};
       if(/^(saveSecuritySettings|saveHRModulePermissions|saveFileRegisterSettings|setSanctionedModule|setPersonnelReviewModule)$/.test(request.action))writes.push(request.action);
+      if(request.action==="getPostingModule")data={enabled:postingEnabled};
+      if(request.action==="setPostingModule"){postingEnabled=input.enabled;authorizedBootstrap.postingModuleEnabled=postingEnabled;data={enabled:postingEnabled};}
+      if(request.action==="getPostingRecords")data={records:postings};
+      if(request.action==="savePostingRecord"){const saved={...input,name:"Synthetic Employee",revision:"revision-"+(postingRevisions.length+1),updatedAt:"2026-12-06 16:00:00",updatedBy:"synthetic"};postingRevisions.unshift(saved);postings=[saved,...postings.filter(r=>r.id!==saved.id)];data={records:postings};}
+      if(request.action==="getPostingHistory")data={records:postingRevisions.filter(r=>r.id===input.id)};
       if(request.action==="getWorkspaceLayout")data={layout};
       if(request.action==="saveWorkspaceLayout"){layout={...input,revision:"saved-layout"};authorizedBootstrap.workspaceLayout=layout;data={saved:true,layout};}
       if(request.action==="getSanctionedModule")data={enabled:sanctioned,available:true};
@@ -202,7 +207,31 @@ async function run(browser,port,role,viewport){
     assert.deepEqual(await page.locator("#hrPrimaryNav > button").evaluateAll(els=>els.map(e=>e.id)),["hrWorkButton","hrAttentionButton"]);
     assert.equal(await page.locator("#hrSecondaryNav #reportsButton").count(),1);
     assert.equal(await page.locator("#hrAlertStrip").isVisible(),false);
+    await admin.locator("[data-admin-tab=modules]").click();
+    assert.equal(await admin.locator("#hrPostingSetting input").isChecked(),false);
+    await admin.locator("#hrPostingSetting input").check();page.once("dialog",d=>d.accept());await admin.locator("#hrPostingSetting button").click();
+    await page.waitForFunction(()=>document.querySelector("#hrPostingSetting [role=status]").textContent==="Enabled"&&!document.querySelector("[data-admin-refresh]").disabled);
     await close(page,"administrationDialog");
+    await launch("hrServiceButton");await visible(page,"#hrServiceDialog");
+    const service=page.locator("#hrServiceDialog");
+    await service.locator('[data-service-mode="posting-history"]').click();
+    await service.getByText("No matching posting records.",{exact:true}).waitFor();
+    await service.locator("[data-posting-add]").click();
+    await service.locator('[data-posting-form] [name="code"]').selectOption("TEST-001");
+    await service.locator('[data-posting-form] [name="office"]').fill("Synthetic posted office");
+    await service.locator('[data-posting-form] [name="reference"]').fill("Synthetic order");
+    await service.locator('[data-posting-form] [name="joined"]').fill("2024-01-01");
+    await service.locator('[data-posting-form] button[type=submit]').click();
+    await service.locator("[data-service-results]").getByText("Synthetic posted office",{exact:true}).waitFor();
+    await verifyXlsxDownload(page,"[data-service-xlsx]");
+    await service.locator("[data-posting-edit]").click();
+    await service.locator('[data-posting-form] [name="relieved"]').fill("2025-01-01");
+    await service.locator('[data-posting-form] button[type=submit]').click();
+    await service.locator("[data-service-results]").getByText("Relieved",{exact:true}).waitFor();
+    await service.locator("[data-posting-revisions]").click();
+    await service.locator("[data-posting-history]").getByText("Revision history",{exact:true}).waitFor();
+    assert.equal(await service.locator(".hr-posting-revision").count(),2);
+    await close(page,"hrServiceDialog");
   }
   await page.locator("#logoutButton").click();await visible(page,"#loginView");
   assert.equal(await page.locator("#tableBody").textContent(),"");
