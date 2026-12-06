@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261207-mobile-v1" as="script">
+  <link rel="preload" href="app.js?v=20261207-reminders-v1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -621,6 +621,23 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
 #hrServiceDialog .hr-service-results,#hrWorkDialog [data-work-results]{max-width:100%;overscroll-behavior-x:contain}
 }
 </style>
+<style id="hr-admin-reminder-css">
+@media screen{
+#hrAdminReminderDialog{width:min(900px,calc(100vw - 16px));max-height:calc(100dvh - 16px)}
+#hrAdminReminderDialog [hidden]{display:none!important}
+.hr-admin-reminder-list{display:grid;gap:8px}
+.hr-admin-reminder-card{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;padding:12px;background:#fff;border:1px solid #cddde3;border-radius:8px;overflow-wrap:anywhere}
+.hr-admin-reminder-card>div:first-child{flex:1 1 200px;min-width:0}
+.hr-admin-reminder-card p{font-size:12px;line-height:1.45;margin:4px 0}
+.hr-admin-reminder-card button{min-height:36px}
+@media(max-width:899px){
+#dashboardView .directory-scroll-controls{bottom:calc(var(--hr-mobile-nav-height,60px) + 10px)!important;z-index:1!important}
+#dashboardView .hr-mobile-shortcuts{z-index:95!important}
+#hrAdminReminderDialog .hr-sanction-form{grid-template-columns:minmax(0,1fr)}
+#hrAdminReminderDialog .hr-sanction-form>*{grid-column:1/-1}
+}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -671,7 +688,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.9.0</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.9.1</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -747,7 +764,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.9.0</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.9.1</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -1194,10 +1211,32 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <p id="stickyCompletedEmpty" class="sticky-empty">No completed notes yet.</p>
         </details>
       </div>
-      <footer class="modal-footer"><button class="soft-btn" type="button" data-close-dialog="stickyNotesDialog">Close</button></footer>
+      <footer class="modal-footer"><button id="hrAdminReminderButton" class="primary-btn" type="button" hidden>Administrative reminders</button><button class="soft-btn" type="button" data-close-dialog="stickyNotesDialog">Close</button></footer>
     </div>
   </dialog>
 
+  <dialog id="hrAdminReminderDialog" class="modal hr-service-modal" aria-labelledby="hrAdminReminderTitle">
+    <div class="hr-service-sheet">
+      <header class="modal-header"><div><p class="eyebrow accent">Optional administration module</p><h2 id="hrAdminReminderTitle">Administrative reminders</h2><p>Recorded deadlines and recurring follow-ups. Completion advances a recurring task by one scheduled interval.</p></div><button class="modal-close" type="button" data-close-dialog="hrAdminReminderDialog" aria-label="Close administrative reminders">×</button></header>
+      <div class="hr-service-body">
+        <div class="hr-service-tools"><label>Search<input data-reminder-search type="search" placeholder="Title, employee or code"></label><label>Filter<select data-reminder-filter><option value="all">All reminders</option><option value="open">Open</option><option value="attention">Requires attention</option><option value="closed">Completed / archived</option></select></label><button type="button" class="soft-btn" data-reminder-refresh>Refresh</button><button type="button" class="primary-btn" data-reminder-add disabled>Add reminder</button><button type="button" class="soft-btn" data-reminder-export disabled>Export Excel</button></div>
+        <p class="hr-service-status" data-reminder-status role="status"></p>
+        <form class="hr-sanction-form" hidden>
+          <h3>Record administrative reminder</h3>
+          <label class="hr-sanction-wide">Task title<input name="title" required maxlength="160"></label>
+          <label class="hr-sanction-wide">Employee (optional)<select name="code"></select></label>
+          <label>Recorded due date<input name="due" type="date" required></label>
+          <label>Priority<select name="priority"><option>Normal</option><option>High</option><option>Low</option></select></label>
+          <label>Repeat<select name="repeat"><option value="None">One-time</option><option>Weekly</option><option>Monthly</option><option>Quarterly</option><option>Yearly</option></select></label>
+          <label>Advance warning<select name="advance"><option value="0">On due date</option><option value="1">1 day</option><option value="3">3 days</option><option value="7" selected>7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label>
+          <label class="hr-sanction-wide">Details<textarea name="details" maxlength="1500" rows="3"></textarea></label>
+          <div class="hr-sanction-wide"><button class="soft-btn" type="button" data-reminder-cancel>Cancel</button> <button class="primary-btn" type="submit">Save reminder</button></div>
+        </form>
+        <div data-reminder-results class="hr-admin-reminder-list"></div><div data-reminder-history class="hr-posting-history"></div>
+      </div>
+      <footer class="modal-footer"><button type="button" class="soft-btn" data-close-dialog="hrAdminReminderDialog">Close</button></footer>
+    </div>
+  </dialog>
   <dialog id="reportDialog" class="modal report-modal">
     <div class="report-sheet">
       <header class="modal-header report-header">
@@ -1578,6 +1617,13 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <span role="status">Requires backend v1.6.16.</span>
           <button type="button" class="soft-btn" disabled>Apply posting setting</button>
         </section>
+        <section id="hrReminderSetting" class="hr-sanction-setting hr-review-setting">
+          <strong>Optional Administrative Reminders</strong>
+          <label><input type="checkbox" disabled> Enable scheduled administrative reminders</label>
+          <small>Office or employee-specific deadlines, priority, advance warnings and recurrence. Existing sticky notes remain independent.</small>
+          <span role="status">Requires backend v1.6.17.</span>
+          <button type="button" class="soft-btn" disabled>Apply reminder setting</button>
+        </section>
         <div class="hr-admin-capabilities">
           <div><strong>Permanent work history</strong><span data-admin-archive>Checking</span></div>
           <div><strong>Custom register builder</strong><span data-admin-custom>Checking</span></div>
@@ -1655,8 +1701,8 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261207-mobile-v1"></script>
-  <script src="app.js?v=20261207-mobile-v1"></script>
+  <script src="hr-xlsx.js?v=20261207-reminders-v1"></script>
+  <script src="app.js?v=20261207-reminders-v1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
