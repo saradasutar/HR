@@ -30,6 +30,16 @@ async function mock(page,port,role){
 }
 async function visible(page,selector){await page.locator(selector).waitFor({state:"visible",timeout:12000});}
 async function close(page,id){await page.locator("#"+id+" [data-close-dialog='"+id+"']").first().click();await page.locator("#"+id).waitFor({state:"hidden"});}
+async function verifyXlsxDownload(page,selector){
+  const download=page.waitForEvent("download");
+  await page.locator(selector).click();
+  const file=await download;
+  assert.match(file.suggestedFilename(),/\.xlsx$/);
+  const bytes=fs.readFileSync(await file.path());
+  assert.equal(bytes.readUInt32LE(0),0x04034b50);
+  assert.ok(bytes.includes(Buffer.from("xl/worksheets/sheet1.xml")));
+  assert.ok(bytes.includes(Buffer.from("Report info")));
+}
 async function run(browser,port,role,viewport){
   const context=await browser.newContext({viewport,timezoneId:"Asia/Kolkata",acceptDownloads:true});
   const page=await context.newPage();
@@ -42,6 +52,8 @@ async function run(browser,port,role,viewport){
   await page.locator("#loginButton").click();
   await visible(page,"#dashboardView");
   await page.locator("#tableBody").getByText("Synthetic Employee",{exact:true}).waitFor({timeout:12000});
+  await page.locator("#hrDirectoryTools > summary").click();
+  await verifyXlsxDownload(page,"#hrDirectoryXlsx");
   await visible(page,"#hrAlertStrip");
   await page.waitForFunction(()=>document.querySelector('[data-alert-filter="overdue"] [data-alert-count]')?.textContent==="1");
   await page.locator('[data-alert-filter="overdue"]').click();
@@ -60,10 +72,12 @@ async function run(browser,port,role,viewport){
   await launch("hrWorkButton");await visible(page,"#hrWorkDialog");
   await page.locator("#hrWorkDialog [data-work-results]").getByText("Synthetic deadline",{exact:true}).waitFor();
   assert.equal(await page.locator("#hrWorkDialog [data-work-add]").isVisible(),role==="admin");
+  await verifyXlsxDownload(page,"[data-work-xlsx]");
   await close(page,"hrWorkDialog");
   await launch("hrServiceButton");await visible(page,"#hrServiceDialog");
   await page.locator('#hrServiceDialog [data-service-mode="strength"]').click();
   await page.locator("#hrServiceDialog [data-service-results]").getByText("Test Officer",{exact:true}).waitFor();
+  await verifyXlsxDownload(page,"[data-service-xlsx]");
   await close(page,"hrServiceDialog");
   await launch("reportsButton");await visible(page,"#reportDialog");
   await page.locator("#reportType").selectOption("admin-work");
@@ -73,8 +87,10 @@ async function run(browser,port,role,viewport){
   assert.equal(await page.locator("#reportExportButton").isEnabled(),true);
   const download=page.waitForEvent("download");await page.locator("#reportExportButton").click();
   assert.match((await download).suggestedFilename(),/admin_work/);
+  await verifyXlsxDownload(page,"#hrReportXlsx");
   await page.locator("#reportType").selectOption("admin-strength");
   assert.equal(await page.locator("#reportExportButton").isDisabled(),true);
+  assert.equal(await page.locator("#hrReportXlsx").isDisabled(),true);
   await close(page,"reportDialog");
   if(role==="admin"){await launch("hrHealthButton");await visible(page,"#hrHealthDialog");await close(page,"hrHealthDialog");}
   else assert.equal(await page.locator("#hrHealthButton").isVisible(),false);
