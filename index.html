@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261207-global-search-1" as="script">
+  <link rel="preload" href="app.js?v=20261207-mobile-v1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -581,6 +581,46 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
 @media(max-width:600px){#hrGlobalSearchButton kbd{display:none}.hr-global-inputs{grid-template-columns:minmax(0,1fr) 110px}.hr-global-help{display:none}.hr-global-body{padding:8px}}
 }
 </style>
+<style id="hr-mobile-experience">
+.hr-mobile-viewbar,#hrMobileDirectory{display:none}
+@media screen and (max-width:899px){
+#dashboardView{--hr-mobile-nav-height:calc(60px + env(safe-area-inset-bottom,0px))}
+#dashboardView .page-shell{padding-bottom:calc(var(--hr-mobile-nav-height) + 12px)!important}
+#dashboardView .hr-mobile-shortcuts{position:fixed!important;left:0;right:0;bottom:0;z-index:42;display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:2px!important;margin:0!important;padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px))!important;background:#fff!important;border-top:1px solid #c7dbe2;box-shadow:0 -3px 14px #173e5114;overflow:visible!important}
+#dashboardView .hr-mobile-shortcuts button{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:50px!important;border:0!important;border-radius:7px!important;color:#28596d!important;background:transparent!important;padding:3px 1px!important;font-size:10px!important;line-height:1.15!important}
+#dashboardView .hr-mobile-shortcuts button:focus-visible,#dashboardView .hr-mobile-shortcuts button:active{background:#e5f2f3!important;outline:2px solid #17566a;outline-offset:-2px}
+#dashboardView .hr-mobile-viewbar{display:flex;align-items:center;gap:5px;padding:6px 10px}
+#dashboardView .hr-mobile-viewbar>span{flex:1;font-size:12px;color:#426270;font-weight:650}
+#dashboardView .hr-mobile-viewbar button{min-height:40px;padding:6px 14px;border:1px solid #b6ced7;border-radius:7px;color:#174b5d;background:#fff;font-weight:700}
+#dashboardView .hr-mobile-viewbar button[aria-pressed=true]{background:#17566a;color:#fff;border-color:#17566a}
+#dashboardView[data-mobile-directory=cards] .directory-scroll-shell,#dashboardView[data-mobile-directory=cards] .table-footer{display:none!important}
+#dashboardView[data-mobile-directory=cards] .data-panel{height:auto!important;max-height:none!important;overflow:visible!important;flex:none!important;min-width:0!important}
+#dashboardView[data-mobile-directory=cards] #hrMobileDirectory:not([hidden]){display:block;padding:4px 10px 12px}
+#hrMobileCardSummary{font-size:11px;color:#426270;margin:0 0 7px}
+#hrMobileCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:7px}
+.hr-mobile-card{border:1px solid #d0e0e6;border-radius:10px;background:#fff;padding:8px;min-width:0}
+.hr-mobile-card-main{width:100%;display:flex;align-items:center;gap:9px;border:0;background:transparent;text-align:left;color:#143c53;min-height:48px;padding:2px;cursor:pointer}
+.hr-mobile-avatar{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;background:#e4f0f2;color:#17566a;border-radius:10px;font-weight:800;font-size:13px}
+.hr-mobile-card-copy{display:grid;gap:3px;min-width:0;flex:1;overflow-wrap:anywhere}
+.hr-mobile-card-copy strong{font-size:14px;line-height:1.25}
+.hr-mobile-card-copy>span{font-size:12px;color:#3c596a}
+.hr-mobile-card-copy small{font-size:11px;color:#567381}
+.hr-mobile-arrow{font-size:24px;flex:none;color:#547787}
+.hr-mobile-card-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px;padding-top:6px;border-top:1px solid #e2ebef;min-height:35px}
+.hr-mobile-card-meta .badge{font-size:11px}
+.hr-mobile-dor{font-size:11px;color:#3c596a}
+.hr-mobile-edit{margin-left:auto;min-height:40px;padding:6px 13px;border:1px solid #c6dbe1;background:#f5fafb;color:#17566a;font-weight:700;border-radius:7px}
+#hrMobileMore{width:100%;margin-top:9px;min-height:44px}
+.hr-mobile-empty{font-size:13px;color:#426270;padding:15px;text-align:center}
+#dashboardView .sidebar-nav-item,#dashboardView .hr-secondary-nav>summary{min-height:44px!important}
+#employeeDialog,#employeeDetailsDialog,#hrServiceDialog,#hrWorkDialog,#hrGlobalSearchDialog,#administrationDialog{max-width:calc(100vw - 12px)!important;max-height:calc(100dvh - 12px)!important}
+#employeeDialog :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea),#administrationDialog :is(input:not([type=checkbox]),select,textarea){font-size:16px!important;min-height:42px}
+#employeeDialog .form-grid{grid-template-columns:minmax(0,1fr)!important}
+#employeeDialog .form-grid>*,#employeeDialog .span-two{grid-column:1/-1!important;min-width:0!important}
+#employeeDialog .modal-footer button,#employeeDetailsDialog .modal-footer button{min-height:44px}
+#hrServiceDialog .hr-service-results,#hrWorkDialog [data-work-results]{max-width:100%;overscroll-behavior-x:contain}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -631,7 +671,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.8.9</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.9.0</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -707,7 +747,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.8.9</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.9.0</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -747,11 +787,12 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
     </header>
 
     <main class="page-shell">
-      <nav class="hr-mobile-shortcuts" aria-label="Quick navigation">
-        <button type="button" data-hr-shortcut="sidebarHomeButton">Employees</button>
-        <button type="button" data-hr-shortcut="reportsButton">Reports</button>
-        <button type="button" data-hr-shortcut="hrServiceButton">Registers</button>
-        <button type="button" data-hr-shortcut="hrWorkButton">Pending work</button>
+      <nav class="hr-mobile-shortcuts" aria-label="Mobile navigation">
+        <button type="button" data-hr-shortcut="sidebarHomeButton"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/></svg><span>Employees</span></button>
+        <button type="button" data-hr-shortcut="reportsButton"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v5h4M8 12h8m-8 4h8"/></svg><span>Reports</span></button>
+        <button type="button" data-hr-shortcut="hrServiceButton"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18m3-13h6m-6 4h6"/></svg><span>Registers</span></button>
+        <button type="button" data-hr-shortcut="hrWorkButton"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m8 12 2 2 5-5m-7 8h8"/></svg><span>Pending work</span></button>
+        <button id="hrMobileMenuButton" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>More</span></button>
       </nav>
       <section class="data-panel">
         <div class="panel-heading">
@@ -820,6 +861,14 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <button id="retryEmployeeLoadButton" type="button">Retry loading data</button>
         </div>
 
+        <div class="hr-mobile-viewbar" role="group" aria-label="Mobile employee directory format">
+          <span>Directory view</span><button type="button" data-mobile-view="cards" aria-pressed="true">Cards</button><button type="button" data-mobile-view="table" aria-pressed="false">Table</button>
+        </div>
+        <section id="hrMobileDirectory" aria-label="Employee cards" hidden>
+          <p id="hrMobileCardSummary" aria-live="polite"></p>
+          <div id="hrMobileCards"></div>
+          <button id="hrMobileMore" type="button" class="soft-btn" hidden>Show more employees</button>
+        </section>
         <div class="directory-scroll-shell">
           <div id="employeeTableWrap" class="table-wrap" tabindex="0" aria-label="Filtered employee directory. Scroll vertically to view every matching employee and horizontally to view all selected columns.">
             <table id="employeeTable">
@@ -1606,8 +1655,8 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261207-global-search-1"></script>
-  <script src="app.js?v=20261207-global-search-1"></script>
+  <script src="hr-xlsx.js?v=20261207-mobile-v1"></script>
+  <script src="app.js?v=20261207-mobile-v1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
