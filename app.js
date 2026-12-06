@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.8.9",
+    FRONTEND_VERSION: "1.9.0",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -1771,6 +1771,7 @@ function moveFilteredEmployee(e, t) {
 }
 
 function renderTable() {
+  hrMobileRender_();
   const xlsx=document.getElementById("hrDirectoryXlsx");if(xlsx)xlsx.disabled=!state.filtered.length||!state.token;
   buildTableHeader();
   const e = visibleTableColumns();
@@ -4697,6 +4698,7 @@ function hrIntegrityBuild_(employees,today){
   return rows.sort((a,b)=>Number(b.severity==="Duplicate")-Number(a.severity==="Duplicate")||a.name.localeCompare(b.name)||a.issue.localeCompare(b.issue));
 }
 function hrHealthReset_(){
+  hrMobileReset_();
   hrGlobalSearchReset_();
   hrServicePrintReset_();
   hrLayoutSessionReset_();
@@ -5741,3 +5743,61 @@ function hrGlobalSearchInit_(){
   d.addEventListener("close",()=>{hrGlobalResults_=[];hrGlobalIndex_=0;q.value="";d.querySelector("[data-global-results]").textContent="";d.querySelector("[data-global-status]").textContent="";});
 }
 document.addEventListener("DOMContentLoaded",hrGlobalSearchInit_);
+
+
+/* Mobile cards are a read-only projection of the same filtered employee records.
+   Editing uses the existing authorized full form; inline/table editing stays intact. */
+const hrMobileMedia_=window.matchMedia("(max-width: 899px)");
+const hrMobilePrefKey_="adg-hr-mobile-directory-view-v1";
+let hrMobileChoice_="cards",hrMobileLimit_=30,hrMobileSource_=null;
+function hrMobileRead_(){try{return localStorage.getItem(hrMobilePrefKey_)==="table"?"table":"cards";}catch{return "cards";}}
+function hrMobileMode_(){return !hrMobileMedia_.matches||state.inlineEditCode||state.headerEditEnabled?"table":hrMobileChoice_;}
+function hrMobileReset_(){
+  hrMobileLimit_=30;hrMobileSource_=null;
+  const list=document.getElementById("hrMobileCards");if(list)list.textContent="";
+  const more=document.getElementById("hrMobileMore");if(more)more.hidden=true;
+  const status=document.getElementById("hrMobileCardSummary");if(status)status.textContent="";
+}
+function hrMobileRender_(){
+  const d=refs.dashboardView,list=document.getElementById("hrMobileCards"),panel=document.getElementById("hrMobileDirectory"),more=document.getElementById("hrMobileMore");
+  if(!d||!list||!panel||!more)return;
+  const mode=hrMobileMode_(),allowed=Boolean(state.token&&!d.hidden);
+  d.dataset.mobileDirectory=mode;
+  panel.hidden=!allowed||mode!=="cards";
+  document.querySelectorAll("[data-mobile-view]").forEach(b=>{b.setAttribute("aria-pressed",String(b.dataset.mobileView===mode));b.disabled=Boolean(state.inlineEditCode||state.headerEditEnabled);});
+  if(!allowed||mode!=="cards"){list.textContent="";more.hidden=true;return;}
+  if(hrMobileSource_!==state.filtered){hrMobileSource_=state.filtered;hrMobileLimit_=30;}
+  const rows=state.filtered.slice(0,hrMobileLimit_),total=state.filtered.length;
+  list.innerHTML=rows.map((e,i)=>{
+    const code=String(e["Employee Code"]||""),name=String(e["Employee Name"]||"Employee name not recorded"),designation=String(e.Designation||"Designation not recorded"),status=strengthStatus(e),group=String(e.Grp||""),dor=hrProfileDate_(e.DoR);
+    return '<article class="hr-mobile-card"><button type="button" class="hr-mobile-card-main" data-mobile-profile="'+i+'" aria-label="Open profile for '+escapeAttribute(name)+'"'+(!code?" disabled":"")+'><span class="hr-mobile-avatar" aria-hidden="true">'+escapeHtml(initials(name))+'</span><span class="hr-mobile-card-copy"><strong>'+escapeHtml(name)+'</strong><span>'+escapeHtml(designation)+'</span><small>'+escapeHtml([code,group?(/^(group|grp)\s/i.test(group)?group:"Group "+group):""].filter(Boolean).join(" · "))+'</small></span><span aria-hidden="true" class="hr-mobile-arrow">›</span></button><div class="hr-mobile-card-meta"><span class="badge strength '+strengthClass(status)+'">'+escapeHtml(status)+(hrAutoRetired_(e)?' <small>Auto</small>':"")+'</span>'+(dor?'<span class="hr-mobile-dor">DoR: '+escapeHtml(formatDate(toIsoLocal(dor)))+'</span>':"")+(state.role==="admin"&&code?'<button type="button" class="hr-mobile-edit" data-mobile-edit="'+i+'">Edit</button>':"")+'</div></article>';
+  }).join("");
+  if(!total){list.innerHTML='<p class="hr-mobile-empty">'+(state.attentionEmployeeLoadedAt?"No matching employee found. Try another search or filter.":"Employee data not loaded. Use Refresh to load records.")+'</p>';}
+  document.getElementById("hrMobileCardSummary").textContent="Showing "+rows.length+" of "+total+" matching employee"+(total===1?"":"s");
+  more.hidden=rows.length>=total;more.textContent="Show "+Math.min(30,Math.max(0,total-rows.length))+" more employees";
+}
+function hrMobileInit_(){
+  hrMobileChoice_=hrMobileRead_();
+  const d=document.getElementById("hrMobileDirectory");if(!d)return;
+  document.querySelectorAll("[data-mobile-view]").forEach(b=>b.addEventListener("click",()=>{
+    if(!state.token||refs.dashboardView.hidden||state.inlineEditCode||state.headerEditEnabled)return;
+    hrMobileChoice_=b.dataset.mobileView==="table"?"table":"cards";
+    try{localStorage.setItem(hrMobilePrefKey_,hrMobileChoice_);}catch{}
+    hrMobileRender_();
+    if(hrMobileChoice_==="table")requestAnimationFrame(updateDirectoryScrollButtons);
+  }));
+  document.getElementById("hrMobileMore").addEventListener("click",()=>{hrMobileLimit_+=30;hrMobileRender_();});
+  d.addEventListener("click",e=>{
+    const b=e.target.closest("[data-mobile-profile],[data-mobile-edit]");if(!b||!state.token||refs.dashboardView.hidden||hrMobileMode_()!=="cards")return;
+    const edit=b.hasAttribute("data-mobile-edit"),i=Number(edit?b.dataset.mobileEdit:b.dataset.mobileProfile),row=state.filtered[i];
+    if(!row||!Number.isInteger(i)||i<0||i>=hrMobileLimit_)return;
+    const code=String(row["Employee Code"]||""),matches=state.employees.filter(e=>String(e["Employee Code"]||"")===code&&code);
+    if(matches.length!==1){showToast("Employee code is missing or duplicated. Refresh and verify.",true);return;}
+    if(edit){if(state.role==="admin")openEmployeeDialog(matches[0]);}
+    else openEmployeeDetails(matches[0]);
+  });
+  hrMobileMedia_.addEventListener("change",()=>{hrMobileRender_();requestAnimationFrame(updateDirectoryScrollButtons);});
+  document.getElementById("hrMobileMenuButton")?.addEventListener("click",()=>{if(state.token&&!refs.dashboardView.hidden&&hrMobileMedia_.matches)toggleSidebar();});
+  hrMobileRender_();
+}
+document.addEventListener("DOMContentLoaded",hrMobileInit_);
