@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261206-backup-centre-1" as="script">
+  <link rel="preload" href="app.js?v=20261206-integrated-audit-1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -496,7 +496,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.8.2</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.8.3</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -566,7 +566,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.8.2</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.8.3</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -651,7 +651,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
             <button id="importButton" class="soft-btn admin-only" type="button">Import CSV</button>
             <button id="replaceAllButton" class="soft-btn danger-soft-btn admin-only" type="button" title="Back up the current list, delete it, and load only the selected CSV">Replace all data</button>
             <button id="hrDirectoryXlsx" class="soft-btn" type="button" disabled>Export Excel (visible columns)</button>
-            <button id="exportButton" class="soft-btn" type="button">Export CSV</button>
+            <button id="exportButton" class="soft-btn" type="button" title="Export filtered records and visible columns">Export CSV</button>
               </div>
             </details>
           </div>
@@ -1387,8 +1387,8 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261206-backup-centre-1"></script>
-  <script src="app.js?v=20261206-backup-centre-1"></script>
+  <script src="hr-xlsx.js?v=20261206-integrated-audit-1"></script>
+  <script src="app.js?v=20261206-integrated-audit-1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
