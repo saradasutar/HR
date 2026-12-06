@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.7.8",
+    FRONTEND_VERSION: "1.7.9",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -1761,6 +1761,7 @@ function moveFilteredEmployee(e, t) {
 }
 
 function renderTable() {
+  const xlsx=document.getElementById("hrDirectoryXlsx");if(xlsx)xlsx.disabled=!state.filtered.length||!state.token;
   buildTableHeader();
   const e = visibleTableColumns();
   refs.employeeTable.classList.toggle("has-frozen-serial", e.includes("Sl No.")), refs.employeeTable.classList.toggle("has-frozen-employee-name", e.includes("Employee Name")), refs.employeeTable.classList.toggle("focused-columns-table", hasFocusedColumnFilter()), refs.employeeTable.classList.toggle("customized-columns-table", isDashboardColumnCustomized()), refs.employeeTable.classList.toggle("wide-actions-table", "admin" === state.role && (state.directEditEnabled || hasActiveDashboardFilter()));
@@ -2319,6 +2320,7 @@ function resetReportPrintColumns() {
 
 function renderReport() {
   hrReportGeneratedSignature_ = hrReportSignature_();
+  const xlsx=document.getElementById("hrReportXlsx");if(xlsx)xlsx.disabled=!state.reportRows.length||!state.reportColumns.length;
   const e = state.reportRows.length,
     t = 0 === state.reportColumns.length;
   refs.reportTitle.textContent = state.reportTitle, refs.reportCriteria.textContent = state.reportCriteria, refs.reportCount.textContent = `${e.toLocaleString("en-IN")} ${hrAdminReportSpec_(state.reportType)?"record"+(e===1?"":"s"):"employee"+(e===1?"":"s")}`, refs.reportGeneratedAt.textContent = `Generated ${new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short"}).format(new Date)}`, refs.reportTableHead.innerHTML = state.reportColumns.map(e => `<th class="${reportColumnClass(e.key||e.label)}" data-report-column-key="${escapeAttribute(e.key||e.label)}">${escapeHtml(e.label)}</th>`).join(""), refs.reportTableBody.innerHTML = state.reportRows.map((e, t) => `<tr>${state.reportColumns.map(r=>{const s=r.get(e,t),o=null==s||""===s?"—":s,i=r.key||r.label,n=reportColumnClass(i),c=escapeAttribute(i);return"Post Sensitivity"===i?`<td class="${n}" data-report-column-key="${c}"><span class="badge sensitivity ${sensitivityClass(o)}">${escapeHtml(o)}</span></td>`:"Strength Status"===i?`<td class="${n}" data-report-column-key="${c}"><span class="badge strength ${strengthClass(o)}">${escapeHtml(o)}</span></td>`:`<td class="${n}" data-report-column-key="${c}">${escapeHtml(o)}</td>`}).join("")}</tr>`).join(""), setupReportColumnResizeHandles(), applySavedReportColumnWidths(), refs.reportTableWrap.hidden = 0 === e || t, refs.reportEmptyState.hidden = 0 !== e && !t, refs.reportEmptyTitle.textContent = t ? "No columns selected" : hrAdminReportSpec_(state.reportType) ? "No matching records in available sources" : "No employees match this report", refs.reportEmptyHint.textContent = t ? 'Open "Columns to print" above and check at least one column.' : "Change the selected dates or filters and generate the report again.", refs.reportExportButton.disabled = 0 === e || t, refs.reportPrintButton.disabled = 0 === e || t, refs.reportFooterSummary.textContent = t ? "Select at least one column to print" : e ? `${e.toLocaleString("en-IN")} matching ${hrAdminReportSpec_(state.reportType)?"record"+(e===1?"":"s"):"employee"+(e===1?"":"s")} ready to print` : "No matching records", applyReportAlignment()
@@ -4233,6 +4235,7 @@ function hrRegisterRender_(){
   const target=d.querySelector("[data-service-results]");
   target.innerHTML=hrRegisterRows_.length?'<table><thead><tr><th>Sl No.</th>'+result.headers.map(label=>'<th>'+escapeHtml(label)+'</th>').join("")+(mode==="strength"?(hrSanctionEnabled_()?"<th>Action</th>":""):"<th>Action</th>")+'</tr></thead><tbody>'+hrRegisterRows_.map((row,i)=>'<tr><td>'+(i+1)+'</td>'+row.cells.map(value=>'<td>'+escapeHtml(value||"—")+'</td>').join("")+(mode==="strength"?(hrSanctionEnabled_()?'<td><button type="button" data-sanction-edit="'+i+'"'+(!hrSanctionLoaded_?" disabled":"")+'>Set posts</button></td>':""):'<td><button type="button" data-service-open="'+i+'"'+(row.code?"":" disabled")+'>Profile</button></td>')+'</tr>').join("")+'</tbody></table>':'<p class="hr-service-empty">No matching records in the loaded directory.</p>';
   d.querySelector("[data-service-export]").disabled=!loaded||!hrRegisterRows_.length;
+  const xlsx=d.querySelector("[data-service-xlsx]");if(xlsx)xlsx.disabled=!loaded||!hrRegisterRows_.length||(mode==="strength"&&hrSanctionEnabled_()&&!hrSanctionLoaded_);
   d.querySelectorAll("[data-service-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.serviceMode===mode)));
 }
 function hrRegisterFields_(){
@@ -4357,6 +4360,7 @@ function hrWorkRender_(){
   hrWorkRows_.sort((a,b)=>a.status==="C"&&b.status==="C"?String(b.completedOn||"").localeCompare(String(a.completedOn||"")):Number(a.status==="C")-Number(b.status==="C"));
   d.querySelector("[data-work-matches]").textContent=hrWorkRows_.length+" matching items"+(dateRange?" · Dated completed records only":"")+(hrPermanentHistoryTruncated_?" · Permanent register result limited to latest 5000":"");
   d.querySelector("[data-work-export]").disabled=!hrWorkRows_.length;
+  const xlsx=d.querySelector("[data-work-xlsx]");if(xlsx)xlsx.disabled=!hrWorkRows_.length;
   const target=d.querySelector("[data-work-results]");
   target.innerHTML=hrWorkRows_.length?hrWorkRows_.map((row,i)=>{
     const labels=hrWorkLabels_(row),due=row.status==="C"?"Completed: "+(row.completedOn?formatDate(row.completedOn):"Date not recorded")+(row.due?" · Due "+formatDate(row.due):""):(row.due?formatDate(row.due):"No due date"),past=row.status!=="C"&&row.days!==null&&row.days<0;
@@ -4542,6 +4546,7 @@ function hrAdminCsvSafe_(value){
 }
 function hrAdminReportReset_(){
   hrReportGeneratedSignature_ = "";
+  const xlsx=document.getElementById("hrReportXlsx");if(xlsx)xlsx.disabled=true;
   if(refs.reportDialog?.open)refs.reportDialog.close();
   state.reportRows=[];state.reportColumns=[];state.reportTitle="";state.reportCriteria="";
   if(refs.reportTableHead)refs.reportTableHead.textContent="";
@@ -4722,6 +4727,7 @@ function hrReportIsCurrent_(){
 }
 function hrReportInvalidate_(){
   hrReportGeneratedSignature_="";
+  const xlsx=document.getElementById("hrReportXlsx");if(xlsx)xlsx.disabled=true;
   if(!refs.reportPrintButton||!refs.reportExportButton)return;
   refs.reportPrintButton.disabled=true;refs.reportExportButton.disabled=true;
   if(refs.reportFooterSummary)refs.reportFooterSummary.textContent="Generate report to apply current criteria";
@@ -4730,13 +4736,13 @@ function hrReportInvalidate_(){
   if(refs.reportEmptyTitle)refs.reportEmptyTitle.textContent="Report needs regeneration";
   if(refs.reportEmptyHint)refs.reportEmptyHint.textContent="Choose Generate report to preview and export the current selection.";
 }
-function hrReviewInit_(){
+function hrReportCriteriaInit_(){
   const ids=["reportReferenceDate","reportAgeMin","reportAgeMax","reportFromDate","reportToDate","reportValue","reportTextValue","hrAdminReportSearch"];
   for(const id of ids){
     const el=document.getElementById(id);if(el)el.addEventListener("input",hrReportInvalidate_);
   }
 }
-document.addEventListener("DOMContentLoaded",hrReviewInit_);
+document.addEventListener("DOMContentLoaded",hrReportCriteriaInit_);
 
 
 /* Compact workspace controls: native disclosure widgets, no new data storage. */
@@ -4921,6 +4927,7 @@ function hrReviewRender_(d,kind){
   d.querySelector("[data-service-summary]").textContent=loaded?hrRegisterRows_.length+" matching / "+records.length+" records · "+records.filter(past).length+" past recorded targets":"Register not loaded";
   d.querySelector("[data-service-results]").innerHTML=hrRegisterRows_.length?'<table><thead><tr><th>Sl No.</th>'+hrRegisterHeaders_.map(h=>'<th>'+escapeHtml(h)+'</th>').join("")+'<th>Action</th></tr></thead><tbody>'+hrRegisterRows_.map((r,i)=>'<tr><td>'+(i+1)+'</td>'+r.cells.map(v=>'<td>'+escapeHtml(v||"—")+'</td>').join("")+'<td><button type="button" data-review-edit="'+i+'">Update</button></td></tr>').join("")+'</tbody></table>':'<p class="hr-service-empty">'+(loaded?"No matching recorded cases. Add a record to begin.":"Refresh to load the register.")+'</p>';
   d.querySelector("[data-service-export]").disabled=!loaded||!hrRegisterRows_.length;
+  const xlsx=d.querySelector("[data-service-xlsx]");if(xlsx)xlsx.disabled=!loaded||!hrRegisterRows_.length;
   d.querySelectorAll("[data-service-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.serviceMode===kind)));
 }
 function hrReviewEdit_(record){
@@ -4955,3 +4962,54 @@ function hrReviewInit_(){
   hrReviewVisibility_();
 }
 document.addEventListener("DOMContentLoaded",hrReviewInit_);
+
+
+/* Browser-only Excel exports. Export the same authorized, loaded data the user sees. */
+function hrXlsxNumeric_(headers){
+  const names=new Set(["sl no.","sl no","serial number","age","present (local)","present (other office)","exited","status unclear","sanctioned local posts","difference (sanctioned − local)","days remaining"]);
+  return headers.flatMap((label,index)=>names.has(String(label).trim().toLowerCase())?[index]:[]);
+}
+function hrXlsxDownload_(spec){
+  if(!state.token||refs.dashboardView.hidden)return;
+  if(!spec.rows.length||!spec.headers.length){showToast("No matching saved records to export.",true);return;}
+  try{
+    if(!globalThis.HrXlsx)throw Error("Excel export could not load. Refresh the dashboard.");
+    const stamp=new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"medium",timeZone:"Asia/Kolkata"}).format(new Date())+" IST";
+    const blob=HrXlsx.makeWorkbook({...spec,generated:stamp,numericColumns:spec.numericColumns||hrXlsxNumeric_(spec.headers)});
+    downloadBlob(blob,spec.filename+"_"+isoToday()+".xlsx");
+    showToast("Excel workbook exported · "+spec.rows.length+" record(s).");
+  }catch(error){showToast("Excel export failed: "+friendlyError(error),true);}
+}
+function hrDirectoryXlsx_(){
+  if(!state.token||refs.dashboardView.hidden)return;
+  if(state.inlineEditCode||state.headerLabelsDirty){showToast("Save or cancel current edits before exporting.",true);return;}
+  if(!state.attentionEmployeeLoadedAt){showToast("Refresh employee data first.",true);return;}
+  const columns=visibleTableColumns();
+  const rows=state.filtered.map((employee,i)=>columns.map(key=>key==="Sl No."?i+1:key==="Strength Status"?strengthStatus(employee):key==="Post Sensitivity"?sensitivityStatus(employee):["DoB","DoR","DoJ Govt","DoJ in Current Office","Relieving Date"].includes(key)?formatDate(String(employee[key]??"")):String(employee[key]??"")));
+  const filters=["globalSearch","groupFilter","categoryFilter","statusFilter","sensitivityFilter"].map(id=>document.getElementById(id)?.value||"").filter(Boolean).join(" · ");
+  hrXlsxDownload_({headers:columns.map(columnLabel),rows,numericColumns:columns.flatMap((key,i)=>["Sl No.","AGE"].includes(key)?[i]:[]),title:"Employee directory",basis:"Current filtered records in displayed order; visible columns only. Saved employee data.",filters:filters||"Current directory selection",filename:"ADG_HR_Employees"});
+}
+function hrReportXlsx_(){
+  if(!state.token||refs.dashboardView.hidden||!refs.reportDialog.open)return;
+  if(!hrReportIsCurrent_()){hrReportInvalidate_();showToast("Generate the report again before exporting.",true);return;}
+  if(state.reportType==="admin-vacancy"&&(!hrSanctionEnabled_()||!hrSanctionLoaded_))return;
+  const columns=state.reportColumns,rows=state.reportRows.map((row,i)=>columns.map(column=>column.get(row,i)));
+  hrXlsxDownload_({headers:columns.map(column=>column.label),rows,title:state.reportTitle,basis:state.reportCriteria,filters:"Current report and selected print columns",filename:"ADG_HR_Report_"+String(state.reportType||"report").replace(/[^a-z0-9]+/gi,"_")});
+}
+function hrServiceXlsx_(){
+  const d=document.getElementById("hrServiceDialog"),kind=hrRegisterMode_;
+  if(!state.token||!d?.open||refs.dashboardView.hidden)return;
+  if(["macp","apar"].includes(kind)&&(!hrReviewEnabled_(kind)||!Array.isArray(hrReviewRecords_[kind])))return;
+  if(kind==="strength"&&hrSanctionEnabled_()&&!hrSanctionLoaded_){showToast("Load the sanctioned register first.",true);return;}
+  hrXlsxDownload_({headers:["Sl No.",...hrRegisterHeaders_],rows:hrRegisterRows_.map((row,i)=>[i+1,...row.cells]),title:"Service register — "+kind,basis:d.querySelector("[data-service-status]").textContent,filters:d.querySelector("[data-service-search]").value||"Current register selection",filename:"ADG_HR_Register_"+kind});
+}
+function hrWorkXlsx_(){
+  const d=document.getElementById("hrWorkDialog");if(!state.token||!d?.open||refs.dashboardView.hidden)return;
+  const rows=hrWorkRows_.map((row,i)=>{const labels=hrWorkLabels_(row);return [i+1,row.name,row.code,row.designation,row.subject,labels.status,labels.priority,row.due||"",row.completedOn||"",row.completedBy||"",row.permanent?"Permanent register":"Employee master"];});
+  const filters=["[data-work-search]","[data-work-filter]","[data-work-priority-filter]","[data-work-from]","[data-work-to]"].map(s=>d.querySelector(s)?.value||"").filter(Boolean).join(" · ");
+  hrXlsxDownload_({headers:["Sl No.","Employee","Employee code","Designation","Subject","Status","Priority","Due date","Completed on","Completed by","Source"],rows,title:"Pending work & completed history",basis:d.querySelector("[data-work-status]").textContent,filters,filename:"ADG_HR_Work_History"});
+}
+function hrXlsxInit_(){
+  for(const [selector,handler] of [["#hrDirectoryXlsx",hrDirectoryXlsx_],["#hrReportXlsx",hrReportXlsx_],["[data-service-xlsx]",hrServiceXlsx_],["[data-work-xlsx]",hrWorkXlsx_]])document.querySelector(selector)?.addEventListener("click",handler);
+}
+document.addEventListener("DOMContentLoaded",hrXlsxInit_);
