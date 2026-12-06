@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261206-module-centre-1" as="script">
+  <link rel="preload" href="app.js?v=20261206-workspace-layout-1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -500,6 +500,29 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
 #administrationDialog [data-admin-panel=storage] button{margin-top:10px}
 }
 </style>
+<style id="hr-office-layout">
+@media screen{
+#dashboardView .hr-primary-nav{display:grid;gap:2px;min-width:0}
+#dashboardView .hr-primary-nav:not([hidden])>.sidebar-nav-item{width:100%}
+#dashboardView[data-office-alerts="false"] #hrAlertStrip{display:none!important}
+#dashboardView[data-office-quick-diary="false"] .hr-quick-diary-fold{display:none!important}
+#administrationDialog .hr-admin-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+#administrationDialog .hr-layout-section{display:grid;gap:8px;border:1px solid #c8d8de;border-radius:8px;padding:10px;margin:9px 0}
+#administrationDialog .hr-layout-section>small,#administrationDialog .hr-layout-section strong small{font-size:11px;color:#426270;font-weight:500}
+#administrationDialog .hr-layout-pin{display:flex;align-items:center;gap:7px;font-size:12px}
+#administrationDialog .hr-layout-pin select{min-height:34px;max-width:90px}
+#administrationDialog .hr-layout-nav{display:grid;gap:4px}
+#administrationDialog .hr-layout-row{display:grid;grid-template-columns:minmax(0,1fr) 42px 35px 35px;align-items:center;gap:5px;border-bottom:1px solid #e0e9ed;padding:4px 0}
+#administrationDialog .hr-layout-name{font-size:12px;font-weight:650;overflow-wrap:anywhere}
+#administrationDialog .hr-layout-row small{font-size:10px;color:#426270}
+#administrationDialog .hr-layout-row button{min-height:34px;border:1px solid #bdd3dc;background:#f7fbfc;border-radius:6px;color:#174b5d;font-weight:bold}
+#administrationDialog .hr-layout-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#administrationDialog .hr-layout-section label{display:flex;align-items:center;gap:6px;font-size:12px}
+#administrationDialog .hr-layout-section input[type=checkbox]{width:16px;height:16px;flex:none}
+#administrationDialog .hr-layout-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:480px){#administrationDialog .hr-layout-cards{grid-template-columns:1fr}}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -550,7 +573,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.8.5</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.8.6</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -563,13 +586,13 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
     <nav id="dashboardSidebar" class="dashboard-sidebar" aria-label="HR workspace navigation">
       <div class="sidebar-brand"><span class="sidebar-brand-icon">HR</span><span class="sidebar-brand-text">HR workspace</span></div>
       <button id="sidebarHomeButton" class="sidebar-nav-item is-home" type="button"><span class="sidebar-nav-icon" aria-hidden="true">🏠</span><span class="sidebar-nav-label">Employee Directory</span></button>
+      <div id="hrPrimaryNav" class="hr-primary-nav">
       <button id="hrAttentionButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Administrative Attention Centre"><span class="sidebar-nav-icon" aria-hidden="true">◉</span><span class="sidebar-nav-label">Attention Centre</span></button>
       <button id="hrWorkButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Pending Work Centre"><span class="sidebar-nav-icon" aria-hidden="true">☷</span><span class="sidebar-nav-label">Pending Work</span></button>
-      <p class="sidebar-section-label">Daily work</p>
       <button id="workDiaryButton" class="sidebar-nav-item diary-launch-btn" type="button" aria-haspopup="dialog" title="Work Diary — search, calendar, print"><span class="sidebar-nav-icon" aria-hidden="true">📔</span><span class="sidebar-nav-label">Work Diary</span><b id="workDiaryCount">0</b></button>
-      <p class="sidebar-section-label">Registers &amp; reports</p>
       <button id="hrServiceButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Administrative Service Registers"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Service Registers</span></button>
       <button id="reportsButton" class="sidebar-nav-item" type="button" title="Reports &amp; Print"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Reports &amp; Print</span></button>
+      </div>
       <details id="hrSecondaryNav" class="hr-secondary-nav">
         <summary><span aria-hidden="true">⋯</span><span class="sidebar-nav-label">More workspace tools</span><span class="hr-nav-chevron" aria-hidden="true">▾</span></summary>
         <div class="hr-secondary-nav-body">
@@ -625,7 +648,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.8.5</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.8.6</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -1369,6 +1392,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <button type="button" data-admin-tab="modules" aria-pressed="true">Modules</button>
           <button type="button" data-admin-tab="security" aria-pressed="false">Security</button>
           <button type="button" data-admin-tab="storage" aria-pressed="false">Storage</button>
+          <button type="button" data-admin-tab="layout" aria-pressed="false">Layout</button>
         </nav>
         <div class="hr-admin-statusbar"><small data-admin-load-status role="status">Load server settings.</small><button type="button" class="soft-btn" data-admin-refresh>Refresh settings</button></div>
         <section data-admin-panel="security" hidden>
@@ -1411,6 +1435,27 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <div><strong>Verified backup &amp; recovery</strong><span data-admin-backup>Checking</span></div>
         </div>
         <small class="hr-admin-hint">These three indicators describe backend capabilities, not activation switches. Each custom register is enabled separately.</small>
+        </section>
+        <section data-admin-panel="layout" hidden>
+          <p class="hr-admin-summary">Office default workspace</p>
+          <p class="hr-admin-hint" data-layout-status>Requires backend v1.6.15.</p>
+          <div class="hr-layout-section">
+            <strong>Navigation order</strong>
+            <label class="hr-layout-pin">Pin first <select data-layout-pinned disabled aria-label="Number of pinned modules"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5" selected>5</option><option value="6">6</option></select> modules</label>
+            <small>Employee Directory remains visible. Other tools are accessible under More workspace tools, subject to permissions.</small>
+            <div data-layout-nav class="hr-layout-nav"></div>
+          </div>
+          <div class="hr-layout-section">
+            <strong>Default statistics <small data-layout-card-count></small></strong>
+            <div class="hr-layout-cards" data-layout-cards></div>
+            <small>Existing personal selections remain in effect until the user restores office defaults in Customize cards.</small>
+          </div>
+          <div class="hr-layout-section">
+            <strong>Workspace visibility</strong>
+            <label><input type="checkbox" data-layout-alerts disabled> Show attention strip</label>
+            <label><input type="checkbox" data-layout-diary disabled> Show quick diary panel</label>
+          </div>
+          <div class="hr-layout-actions"><button type="button" class="soft-btn" data-layout-reset disabled>Restore standard layout</button><button type="button" class="primary-btn" data-layout-save disabled>Save office default</button></div>
         </section>
         <section data-admin-panel="storage" hidden>
         <label class="security-timeout-field"><span>File Register Google Sheet link</span><input id="fileRegisterSpreadsheetUrl" type="url" placeholder="Paste Google Sheet link; leave blank to use HR spreadsheet"><small>The Apps Script owner must have Editor access. A tab named File Register is created automatically. Changing the link does not migrate existing records.</small></label>
@@ -1461,8 +1506,8 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261206-module-centre-1"></script>
-  <script src="app.js?v=20261206-module-centre-1"></script>
+  <script src="hr-xlsx.js?v=20261206-workspace-layout-1"></script>
+  <script src="app.js?v=20261206-workspace-layout-1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
