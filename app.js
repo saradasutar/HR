@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.8.4",
+    FRONTEND_VERSION: "1.8.5",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -3735,47 +3735,23 @@ async function createBackup(legacy) {
   }
 }
 async function openAdministrationSettings() {
-  if ("admin" === state.role) {
-    refs.securitySettingsError.textContent = "", refs.sessionTimeoutMinutes.value = String(normalizeSessionTimeoutMinutes(state.sessionTimeoutMinutes)), refs.administrationDialog.showModal();
-    hrCustomVisibility_();
-    hrSanctionVisibility_();
-    if(state.sanctionedModuleAvailable)hrSanctionSettingLoad_();
-    hrReviewVisibility_();if(state.personnelReviewAvailable)hrReviewSettingsLoad_();
-    try {
-      applySessionTimeoutResponse(await apiRequest("getSecuritySettings", {})), refs.sessionTimeoutMinutes.value = String(state.sessionTimeoutMinutes);
-      const e = await apiRequest("getFileRegisterSettings", {});
-      refs.fileRegisterSpreadsheetUrl.value = e.spreadsheetId ? `https://docs.google.com/spreadsheets/d/${e.spreadsheetId}/edit` : ""
-      const permissions = await apiRequest("getHRModulePermissions", {});
-      const viewerToggle = document.getElementById("viewerFileRegisterEnabled");
-      if (viewerToggle) viewerToggle.checked = Boolean(permissions.viewerFileRegister);
-    } catch (e) {
-      state.sessionTimeoutMinutes = 5, updateSessionSecurityText(), armSessionIdleTimer(), refs.securitySettingsError.textContent = `The saved setting could not be loaded. Secure fallback: 5 minutes. ${friendlyError(e)}`
-    }
-  }
+  if(state.role!=="admin"||!state.token||refs.dashboardView.hidden)return;
+  refs.securitySettingsError.textContent="";
+  if(!refs.administrationDialog.open)refs.administrationDialog.showModal();
+  hrAdminSection_("modules");
+  await hrAdminLoad_();
 }
-async function saveSecuritySettings(e) {
-  if (e.preventDefault(), "admin" !== state.role) return;
-  refs.securitySettingsError.textContent = "";
-  const t = normalizeSessionTimeoutMinutes(refs.sessionTimeoutMinutes.value, 0);
-  if (t) {
-    setButtonBusy(refs.saveSecuritySettingsButton, !0, "Saving…");
-    try {
-      await apiRequest("saveFileRegisterSettings", {
-        spreadsheetUrl: refs.fileRegisterSpreadsheetUrl.value.trim()
-      });
-      const viewerToggle = document.getElementById("viewerFileRegisterEnabled");
-      if (viewerToggle) await apiRequest("saveHRModulePermissions", { viewerFileRegister: viewerToggle.checked });
-      applySessionTimeoutResponse(await apiRequest("saveSecuritySettings", {
-        sessionTimeoutMinutes: t
-      }));
-      const e = Date.now();
-      state.sessionLastActivityWrite = e, state.sessionLastHeartbeat = e, sessionStorage.setItem(SESSION_LAST_ACTIVITY_KEY, String(e)), clearSessionWarning(), armSessionIdleTimer(), refs.administrationDialog.close(), showToast(`Automatic sign-out changed to ${t} minutes for every user.`)
-    } catch (e) {
-      refs.securitySettingsError.textContent = friendlyError(e)
-    } finally {
-      setButtonBusy(refs.saveSecuritySettingsButton, !1, "Save security setting")
-    }
-  } else refs.securitySettingsError.textContent = "Choose 5, 10, 15, 20 or 30 minutes."
+async function saveSecuritySettings(event) {
+  event.preventDefault();
+  if(state.role!=="admin"||!state.token||!refs.administrationDialog.open||!hrAdminReady_.security||hrAdminBusy_)return;
+  const minutes=normalizeSessionTimeoutMinutes(refs.sessionTimeoutMinutes.value,0);
+  if(!minutes){refs.securitySettingsError.textContent="Choose an available inactivity period.";return;}
+  await hrAdminSave_("security","saveSecuritySettings",{sessionTimeoutMinutes:minutes},response=>{
+    if(!SESSION_ALLOWED_TIMEOUT_MINUTES.includes(Number(response?.sessionTimeoutMinutes)))throw Error("The server did not confirm the saved timeout.");
+    applySessionTimeoutResponse(response);
+    const now=Date.now();state.sessionLastActivityWrite=now;state.sessionLastHeartbeat=now;sessionStorage.setItem(SESSION_LAST_ACTIVITY_KEY,String(now));clearSessionWarning();armSessionIdleTimer();
+    showToast("Automatic sign-out set to "+formatSessionTimeoutLabel(state.sessionTimeoutMinutes)+".");
+  });
 }
 async function changePassword(e) {
   if (e.preventDefault(), refs.passwordFormError.textContent = "", refs.newPassword.value === refs.confirmPassword.value) try {
@@ -4707,6 +4683,7 @@ function hrIntegrityBuild_(employees,today){
   return rows.sort((a,b)=>Number(b.severity==="Duplicate")-Number(a.severity==="Duplicate")||a.name.localeCompare(b.name)||a.issue.localeCompare(b.issue));
 }
 function hrHealthReset_(){
+  hrAdminReset_();
   hrBackupCentreReset_();
   hrRetirementViewDay_="";state.attentionEmployeeLoadedAt=0;
   hrPermanentHistoryReset_();
@@ -4873,7 +4850,7 @@ function hrSanctionReset_(){hrSanctionGeneration_++;hrSanctionRecords_.clear();h
 function hrSanctionVisibility_(){
   const enabled=hrSanctionEnabled_(),available=Boolean(state.token&&state.role==="admin"&&state.sanctionedModuleAvailable);
   const option=document.querySelector('#reportType option[value="admin-vacancy"]');if(option){option.hidden=!enabled;option.disabled=!enabled;if(!enabled&&refs.reportType.value==="admin-vacancy"){refs.reportType.value="admin-strength";hrReportInvalidate_();}}
-  const setting=document.getElementById("hrSanctionSetting");if(setting){setting.querySelector("input").checked=enabled;setting.querySelector("input").disabled=!available||hrSanctionBusy_;setting.querySelector("button").disabled=!available||hrSanctionBusy_;setting.querySelector("[data-sanction-setting-status]").textContent=available?(enabled?"Enabled":"Disabled — saved data retained"):"Requires unified backend v1.6.10.";}
+  const setting=document.getElementById("hrSanctionSetting");if(setting){setting.querySelector("input").checked=enabled;setting.querySelector("input").disabled=!available||hrSanctionBusy_||!hrAdminReady_.sanction;setting.querySelector("button").disabled=!available||hrSanctionBusy_||!hrAdminReady_.sanction;setting.querySelector("[data-sanction-setting-status]").textContent=available?(enabled?"Enabled":"Disabled — saved data retained"):"Requires unified backend v1.6.10.";}
   const tab=document.querySelector('[data-service-mode="strength"]');if(tab)tab.textContent=enabled?"Strength & vacancy":"Working strength";
 }
 function hrSanctionAccept_(result){
@@ -4886,12 +4863,12 @@ async function hrSanctionSettingLoad_(){
   catch(error){if(token===state.token)showToast(friendlyError(error),true);}
 }
 async function hrSanctionSet_(){
-  const setting=document.getElementById("hrSanctionSetting"),token=state.token;if(!token||state.role!=="admin"||!state.sanctionedModuleAvailable||hrSanctionBusy_)return;
+  const setting=document.getElementById("hrSanctionSetting"),token=state.token;if(!token||state.role!=="admin"||!state.sanctionedModuleAvailable||hrSanctionBusy_||!hrAdminReady_.sanction||hrAdminBusy_)return;
   const enabled=setting.querySelector("input").checked;if(!confirm(enabled?"Enable sanctioned-strength management for this HR installation?":"Disable sanctioned-strength management? Saved figures and revisions will be retained.")){hrSanctionVisibility_();return;}
-  hrSanctionBusy_=true;
-  try{const r=await apiRequest("setSanctionedModule",{enabled});if(token!==state.token)return;state.sanctionedModuleEnabled=r.enabled===true;hrSanctionRecords_.clear();hrSanctionLoaded_=false;hrReportInvalidate_();showToast(enabled?"Sanctioned-strength module enabled.":"Module disabled; saved records retained.");}
+  hrSanctionBusy_=true;hrAdminControls_();
+  try{const r=await apiRequest("setSanctionedModule",{enabled});if(token!==state.token)return;if(typeof r?.enabled!=="boolean")throw Error("Server did not confirm module setting.");state.sanctionedModuleEnabled=r.enabled;hrSanctionRecords_.clear();hrSanctionLoaded_=false;hrReportInvalidate_();showToast(r.enabled?"Sanctioned-strength module enabled.":"Module disabled; saved records retained.");}
   catch(error){if(token===state.token)showToast(friendlyError(error),true);}
-  finally{if(token===state.token){hrSanctionBusy_=false;hrSanctionVisibility_();}}
+  finally{if(token===state.token){hrSanctionBusy_=false;hrAdminControls_();}}
 }
 async function hrSanctionLoad_(){
   if(!hrSanctionEnabled_()||hrSanctionBusy_)return;
@@ -4940,19 +4917,19 @@ function hrReviewApplySettings_(settings){
 function hrReviewVisibility_(){
   for(const kind of ["macp","apar"]){
     const tab=document.querySelector('[data-service-mode="'+kind+'"]');if(tab){tab.hidden=!hrReviewEnabled_(kind);tab.disabled=!hrReviewEnabled_(kind);}
-    const setting=document.querySelector('[data-review-setting="'+kind+'"]');if(setting){const available=Boolean(state.token&&state.role==="admin"&&state.personnelReviewAvailable);setting.querySelector("input").checked=hrReviewEnabled_(kind);setting.querySelector("input").disabled=!available||hrReviewBusy_;setting.querySelector("button").disabled=!available||hrReviewBusy_;setting.querySelector("[role=status]").textContent=available?(hrReviewEnabled_(kind)?"Enabled":"Disabled — records retained"):"Requires backend v1.6.11.";}
+    const setting=document.querySelector('[data-review-setting="'+kind+'"]');if(setting){const available=Boolean(state.token&&state.role==="admin"&&state.personnelReviewAvailable);setting.querySelector("input").checked=hrReviewEnabled_(kind);setting.querySelector("input").disabled=!available||hrReviewBusy_||!hrAdminReady_.review;setting.querySelector("button").disabled=!available||hrReviewBusy_||!hrAdminReady_.review;setting.querySelector("[role=status]").textContent=available?(hrReviewEnabled_(kind)?"Enabled":"Disabled — records retained"):"Requires backend v1.6.11.";}
   }
 }
 function hrReviewReset_(){hrReviewGeneration_++;hrReviewBusy_=false;state.personnelReviewAvailable=false;hrReviewSettings_={macp:false,apar:false};hrReviewRecords_={macp:null,apar:null};const f=document.querySelector("[data-review-form]");if(f){f.reset();f.elements.code.textContent="";f.hidden=true;}hrReviewVisibility_();}
 async function hrReviewSettingsLoad_(){const token=state.token;try{const r=await apiRequest("getPersonnelReviewSettings",{});if(token===state.token)hrReviewApplySettings_(r);}catch(e){if(token===state.token)showToast(friendlyError(e),true);}}
 async function hrReviewSet_(kind){
   const el=document.querySelector('[data-review-setting="'+kind+'"]'),token=state.token;
-  if(!token||state.role!=="admin"||!state.personnelReviewAvailable||hrReviewBusy_)return;
+  if(!token||state.role!=="admin"||!state.personnelReviewAvailable||hrReviewBusy_||!hrAdminReady_.review||hrAdminBusy_)return;
   const enabled=el.querySelector("input").checked;if(!confirm((enabled?"Enable ":"Disable ")+kind.toUpperCase()+" monitoring? Existing records will be retained.")){hrReviewVisibility_();return;}
-  hrReviewBusy_=true;el.querySelector("button").disabled=true;
-  try{const r=await apiRequest("setPersonnelReviewModule",{kind,enabled});if(token===state.token){hrReviewApplySettings_(r);showToast(kind.toUpperCase()+" module "+(enabled?"enabled.":"disabled; records retained."));}}
+  hrReviewBusy_=true;hrAdminControls_();
+  try{const r=await apiRequest("setPersonnelReviewModule",{kind,enabled});if(token===state.token){if(typeof r?.macp!=="boolean"||typeof r?.apar!=="boolean")throw Error("Server did not confirm module settings.");hrReviewApplySettings_(r);showToast(kind.toUpperCase()+" module "+(r[kind]?"enabled.":"disabled; records retained."));}}
   catch(e){if(token===state.token)showToast(friendlyError(e),true);}
-  finally{if(token===state.token){hrReviewBusy_=false;hrReviewVisibility_();}}
+  finally{if(token===state.token){hrReviewBusy_=false;hrAdminControls_();}}
 }
 async function hrReviewLoad_(kind){
   if(!hrReviewEnabled_(kind)||hrReviewBusy_)return;const token=state.token,generation=++hrReviewGeneration_;hrReviewBusy_=true;
@@ -5297,3 +5274,97 @@ function hrSimpleNavInit_(){
   if(password)password.classList.add("hr-password-in-menu");
 }
 document.addEventListener("DOMContentLoaded",hrSimpleNavInit_);
+
+
+/* Central administration workspace. Read each existing setting independently;
+   never overwrite unrelated settings or submit fields that failed to load. */
+let hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false},hrAdminBusy_=false,hrAdminGeneration_=0,hrAdminSectionName_="modules",hrAdminFailures_=[];
+function hrAdminAllowed_(){return Boolean(state.token&&state.role==="admin"&&!refs.dashboardView.hidden);}
+function hrAdminReset_(){
+  hrAdminGeneration_++;hrAdminBusy_=false;hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false};hrAdminFailures_=[];
+  const d=document.getElementById("administrationDialog");if(d){d.querySelector("#fileRegisterSpreadsheetUrl").value="";d.querySelector("#viewerFileRegisterEnabled").checked=false;d.querySelector("#securitySettingsError").textContent="";d.querySelector("[data-admin-load-status]").textContent="";}
+}
+function hrAdminSection_(name){
+  if(!["modules","security","storage"].includes(name))return;
+  hrAdminSectionName_=name;
+  const d=refs.administrationDialog;
+  d.querySelectorAll("[data-admin-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.adminTab===name)));
+  d.querySelectorAll("[data-admin-panel]").forEach(p=>p.hidden=p.dataset.adminPanel!==name);
+  refs.saveSecuritySettingsButton.hidden=name!=="security";
+}
+function hrAdminControls_(){
+  const d=refs.administrationDialog;if(!d)return;
+  const blocked=!hrAdminAllowed_()||hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_;
+  refs.sessionTimeoutMinutes.disabled=blocked||!hrAdminReady_.security;
+  refs.saveSecuritySettingsButton.disabled=blocked||!hrAdminReady_.security;
+  refs.fileRegisterSpreadsheetUrl.disabled=blocked||!hrAdminReady_.file;
+  d.querySelector("[data-admin-save-file]").disabled=blocked||!hrAdminReady_.file;
+  d.querySelector("#viewerFileRegisterEnabled").disabled=blocked||!hrAdminReady_.viewer;
+  d.querySelector("[data-admin-save-viewer]").disabled=blocked||!hrAdminReady_.viewer;
+  d.querySelector("[data-admin-refresh]").disabled=blocked;
+  d.querySelector("[data-admin-close]").disabled=hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_;
+  hrSanctionVisibility_();hrReviewVisibility_();hrCustomVisibility_();
+  if(blocked)for(const el of d.querySelectorAll("#hrSanctionSetting input,#hrSanctionSetting button,[data-review-setting] input,[data-review-setting] button,#hrCustomSettingsButton"))el.disabled=true;
+  const stateLabel=(selector,available,enabled)=>{const el=d.querySelector(selector);if(el){el.textContent=available?(enabled?"Enabled":"Disabled"):"Backend update required";el.dataset.state=available?(enabled?"active":"inactive"):"unavailable";}};
+  stateLabel("[data-admin-archive]",Boolean(state.workArchiveEnabled),true);
+  stateLabel("[data-admin-backup]",Boolean(state.verifiedBackupAvailable),true);
+  stateLabel("[data-admin-custom]",Boolean(state.customRegistersAvailable),true);
+  const supported=[Boolean(state.sanctionedModuleAvailable),Boolean(state.personnelReviewAvailable),Boolean(state.personnelReviewAvailable)];
+  const enabled=[hrSanctionEnabled_(),hrReviewEnabled_("macp"),hrReviewEnabled_("apar")];
+  d.querySelector("[data-admin-summary]").textContent=enabled.filter(Boolean).length+" of "+supported.filter(Boolean).length+" supported optional monitoring modules enabled";
+  const status=d.querySelector("[data-admin-load-status]");
+  status.textContent=hrAdminBusy_?"Reading or saving server settings…":hrAdminFailures_.length?"Some settings could not be confirmed: "+hrAdminFailures_.join(", ")+". Refresh settings to retry.":"Backend "+(state.backendVersion||"not reported")+" · Settings apply to this HR installation.";
+  if(!hrAdminReady_.sanction&&state.sanctionedModuleAvailable)d.querySelector("[data-sanction-setting-status]").textContent="Not verified — refresh settings.";
+  if(!hrAdminReady_.review&&state.personnelReviewAvailable)d.querySelectorAll("[data-review-setting] [role=status]").forEach(el=>el.textContent="Not verified — refresh settings.");
+}
+async function hrAdminLoad_(){
+  if(!hrAdminAllowed_()||hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_)return;
+  const token=state.token,generation=++hrAdminGeneration_;
+  hrAdminBusy_=true;hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false};hrAdminFailures_=[];refs.securitySettingsError.textContent="";hrAdminControls_();
+  const jobs=[
+    ["security","getSecuritySettings",response=>{if(!SESSION_ALLOWED_TIMEOUT_MINUTES.includes(Number(response?.sessionTimeoutMinutes)))throw Error("Invalid timeout response.");applySessionTimeoutResponse(response);armSessionIdleTimer();}],
+    ["file","getFileRegisterSettings",response=>{if(typeof response?.spreadsheetId!=="string")throw Error("Invalid spreadsheet setting.");refs.fileRegisterSpreadsheetUrl.value=response.spreadsheetId?"https://docs.google.com/spreadsheets/d/"+response.spreadsheetId+"/edit":"";}],
+    ["viewer","getHRModulePermissions",response=>{if(typeof response?.viewerFileRegister!=="boolean")throw Error("Invalid permission response.");document.getElementById("viewerFileRegisterEnabled").checked=response.viewerFileRegister;}]
+  ];
+  if(state.sanctionedModuleAvailable)jobs.push(["sanction","getSanctionedModule",response=>{if(typeof response?.enabled!=="boolean")throw Error("Invalid module response.");state.sanctionedModuleEnabled=response.enabled;if(!response.enabled){hrSanctionRecords_.clear();hrSanctionLoaded_=false;}hrReportInvalidate_();}]);
+  if(state.personnelReviewAvailable)jobs.push(["review","getPersonnelReviewSettings",response=>{if(typeof response?.macp!=="boolean"||typeof response?.apar!=="boolean")throw Error("Invalid review settings.");hrReviewApplySettings_(response);}]);
+  // Requests are read-only; keep the failure of one module independent of the others.
+  await Promise.all(jobs.map(async ([key,action,accept])=>{
+    try{const response=await apiRequest(action,{});if(token===state.token&&generation===hrAdminGeneration_&&refs.administrationDialog.open){accept(response);hrAdminReady_[key]=true;}}
+    catch(error){if(token===state.token&&generation===hrAdminGeneration_)hrAdminFailures_.push(key);}
+  }));
+  if(token===state.token&&generation===hrAdminGeneration_){hrAdminBusy_=false;hrAdminControls_();}
+}
+async function hrAdminSave_(key,action,data,accept){
+  if(!hrAdminAllowed_()||!refs.administrationDialog.open||!hrAdminReady_[key]||hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_)return;
+  const token=state.token,generation=hrAdminGeneration_;hrAdminBusy_=true;refs.securitySettingsError.textContent="";hrAdminControls_();
+  try{const response=await apiRequest(action,data);if(token===state.token&&generation===hrAdminGeneration_&&refs.administrationDialog.open){accept(response);hrAdminFailures_=hrAdminFailures_.filter(k=>k!==key);}}
+  catch(error){if(token===state.token&&generation===hrAdminGeneration_){hrAdminReady_[key]=false;if(!hrAdminFailures_.includes(key))hrAdminFailures_.push(key);refs.securitySettingsError.textContent="Save not confirmed. Refresh settings before retrying. "+friendlyError(error);}}
+  finally{if(token===state.token&&generation===hrAdminGeneration_){hrAdminBusy_=false;hrAdminControls_();}}
+}
+function hrAdminInit_(){
+  const d=refs.administrationDialog;if(!d)return;
+  d.querySelectorAll("[data-admin-tab]").forEach(b=>b.addEventListener("click",()=>hrAdminSection_(b.dataset.adminTab)));
+  d.querySelector("[data-admin-refresh]").addEventListener("click",hrAdminLoad_);
+  d.querySelector("[data-admin-save-viewer]").addEventListener("click",()=>{
+    const enabled=d.querySelector("#viewerFileRegisterEnabled").checked;
+    if(!hrAdminReady_.viewer||hrAdminBusy_||!confirm((enabled?"Allow":"Remove")+" view-only access to the File Register?"))return;
+    hrAdminSave_("viewer","saveHRModulePermissions",{viewerFileRegister:enabled},response=>{
+      if(typeof response?.viewerFileRegister!=="boolean")throw Error("Permission save not confirmed.");
+      d.querySelector("#viewerFileRegisterEnabled").checked=response.viewerFileRegister;showToast("File Register access setting saved.");
+    });
+  });
+  d.querySelector("[data-admin-save-file]").addEventListener("click",()=>{
+    if(!refs.fileRegisterSpreadsheetUrl.reportValidity()||!hrAdminReady_.file||hrAdminBusy_)return;
+    const spreadsheetUrl=refs.fileRegisterSpreadsheetUrl.value.trim();
+    if(spreadsheetUrl&&!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9_-]+(?:[/?#]|$)/.test(spreadsheetUrl)){refs.securitySettingsError.textContent="Enter a valid Google Sheets link or leave blank.";return;}
+    if(!confirm("Change the File Register spreadsheet location? Existing records are not automatically migrated."))return;
+    hrAdminSave_("file","saveFileRegisterSettings",{spreadsheetUrl},response=>{
+      if(typeof response?.spreadsheetId!=="string")throw Error("Storage setting not confirmed.");
+      refs.fileRegisterSpreadsheetUrl.value=response.spreadsheetId?"https://docs.google.com/spreadsheets/d/"+response.spreadsheetId+"/edit":"";showToast("File Register location saved.");
+    });
+  });
+  d.addEventListener("cancel",e=>{if(hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_)e.preventDefault();});
+  d.addEventListener("close",()=>hrAdminReset_());
+}
+document.addEventListener("DOMContentLoaded",hrAdminInit_);
