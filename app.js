@@ -1872,7 +1872,7 @@ function inlineMaxLength(e) {
 
 function statCardCatalog() {
   const e = state.employees,
-    t = hrProfileDate_(isoToday()),
+    t = hrProfileDate_(hrRetirementToday_()),
     r = addYears(t, 2),
     s = {
       Present: "✓",
@@ -3354,7 +3354,7 @@ function hrProfileDuration_(months) {
 }
 
 function hrProfileSummary_(employee, pendingCount) {
-  const today = hrProfileDate_(isoToday()), joining = hrProfileDate_(employee["DoJ Govt"]),
+  const today = hrProfileDate_(hrRetirementToday_()), joining = hrProfileDate_(employee["DoJ Govt"]),
     office = hrProfileDate_(employee["DoJ in Current Office"] || employee["DoJ in ADG"]),
     retirement = hrProfileDate_(employee.DoR), relieving = hrProfileDate_(employee["Relieving Date"]),
     present = isPresentStrengthStatus(strengthStatus(employee)),
@@ -4116,7 +4116,7 @@ async function hrAttentionLoad_() {
   const diaryOk=diary.status==="fulfilled"&&Array.isArray(diary.value.entries);
   const employeesOk=Boolean(state.attentionEmployeeLoadedAt)&&Array.isArray(state.employees);
   const pendingKey=employeesOk?pendingWorkColumnKey():"";
-  hrAttentionRows_=hrAttentionBuild_(employeesOk?state.employees:[],notesOk?notes.value.notes:[],diaryOk?diary.value.entries:[],pendingKey,hrProfileDate_(isoToday()));
+  hrAttentionRows_=hrAttentionBuild_(employeesOk?state.employees:[],notesOk?notes.value.notes:[],diaryOk?diary.value.entries:[],pendingKey,hrProfileDate_(hrRetirementToday_()));
   status.textContent=[employeesOk?"Employee directory: loaded "+new Date(state.attentionEmployeeLoadedAt).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"Employee directory: not loaded; use dashboard Refresh",notesOk?"Reminders: loaded":"Reminders: unavailable",diaryOk?"Diary: loaded":"Diary: unavailable",pendingKey?"Pending work: configured":"Pending work: unavailable / not configured"].join(" • ");
   refresh.disabled=false;hrAttentionRender_();
 }
@@ -4247,7 +4247,7 @@ function hrRegisterRender_(){
   };
   status.textContent=(loaded?"Directory loaded "+new Date(state.attentionEmployeeLoadedAt).toLocaleString("en-IN"):"Employee records not loaded. Close and use dashboard Refresh.")+" • "+notes[mode];
   if(["macp","apar"].includes(mode)&&!fields.length)status.textContent+=" No source columns selected; this is a workforce reference list, not a completed register.";
-  const result=hrRegisterBuild_(mode,loaded?state.employees:[],hrProfileDate_(isoToday()),fields,Number(d.querySelector("[data-service-horizon]").value));
+  const result=hrRegisterBuild_(mode,loaded?state.employees:[],hrProfileDate_(hrRetirementToday_()),fields,Number(d.querySelector("[data-service-horizon]").value));
   const search=d.querySelector("[data-service-search]").value.trim().toLowerCase();
   d.querySelector("[data-sanction-tools]").hidden=mode!=="strength"||!hrSanctionEnabled_();
   d.querySelector("[data-service-clear-sanction]").hidden=true;
@@ -4369,7 +4369,7 @@ function hrWorkBuild_(employees,pendingKey,historyKey,today){
 function hrWorkRender_(){
   const d=document.getElementById("hrWorkDialog");if(!d||!d.open||!state.token||refs.dashboardView.hidden)return;
   const key=pendingWorkColumnKey(),history=completedWorkHistoryColumnKey(),loaded=Boolean(state.attentionEmployeeLoadedAt),admin=state.role==="admin";
-  const all=loaded?hrWorkBuild_(state.employees,key,history,hrProfileDate_(isoToday())).concat(hrPermanentHistoryRows_()):[];
+  const all=loaded?hrWorkBuild_(state.employees,key,history,hrProfileDate_(hrRetirementToday_())).concat(hrPermanentHistoryRows_()):[];
   const active=all.filter(row=>row.status!=="C"),past=active.filter(row=>row.days!==null&&row.days<0),high=active.filter(row=>row.priority==="H");
   d.querySelector("[data-work-summary]").innerHTML=[["Open",active.length],["In progress",active.filter(row=>row.status==="I").length],["High priority",high.length],["Past due",past.length],["Completed",all.length-active.length]].map(([label,count])=>'<div><small>'+label+'</small><strong>'+count+'</strong></div>').join("");
   d.querySelector("[data-work-status]").textContent=(!loaded?"Directory not loaded; close and use Refresh.":!key?"Pending Work column is not configured; use Manage columns.":"Using latest loaded employee records.")+" • "+(history?"Completed history configured.":"Completed history not yet configured.")+" • "+(hrHistoryEnabled_()?(hrPermanentHistoryLoaded_?"Permanent register loaded.":"Permanent register not loaded; use Refresh history."):"Legacy history: 500 characters per employee; permanent register requires backend update.");
@@ -4509,7 +4509,7 @@ function hrAlertMatches_(row,category){
 }
 function hrAlertRows_(){
   const sources=hrAlertSources_;
-  return hrAttentionBuild_(sources.employee?.items||[],sources.reminder?.items||[],sources.diary?.items||[],sources.employee?.pendingKey||"",hrProfileDate_(isoToday()));
+  return hrAttentionBuild_(sources.employee?.items||[],sources.reminder?.items||[],sources.diary?.items||[],sources.employee?.pendingKey||"",hrProfileDate_(hrRetirementToday_()));
 }
 function hrAlertRender_(){
   const box=document.getElementById("hrAlertStrip");
@@ -4582,7 +4582,7 @@ function hrAdminReportGenerate_(){
   const type=refs.reportType.value,spec=hrAdminReportSpec_(type);
   if(!spec||!state.token||refs.dashboardView.hidden)return;
   if(type==="admin-vacancy"&&(!hrSanctionEnabled_()||!hrSanctionLoaded_)){hrReportInvalidate_();showToast("Enable the optional module and load Strength register first.",true);return;}
-  const loaded=Boolean(state.attentionEmployeeLoadedAt),employees=loaded?state.employees:[],today=hrProfileDate_(isoToday());
+  const loaded=Boolean(state.attentionEmployeeLoadedAt),employees=loaded?state.employees:[],today=hrProfileDate_(hrRetirementToday_());
   let rows=[],basis=loaded?"Employee directory loaded "+new Date(state.attentionEmployeeLoadedAt).toLocaleString("en-IN")+".":"Employee directory unavailable; refresh before using this statement.";
   if(type==="admin-strength"||type==="admin-vacancy"){
     rows=hrRegisterBuild_("strength",employees,today).rows.map(row=>({cells:row.cells.slice(0,type==="admin-strength"?6:10)}));
@@ -4719,7 +4719,7 @@ function hrHealthReset_(){
 function hrHealthRender_(){
   const d=document.getElementById("hrHealthDialog");
   if(!d?.open||state.role!=="admin"||!state.token||refs.dashboardView.hidden)return;
-  const loaded=Boolean(state.attentionEmployeeLoadedAt),records=loaded?state.employees:[],rows=hrIntegrityBuild_(records,hrProfileDate_(isoToday()));
+  const loaded=Boolean(state.attentionEmployeeLoadedAt),records=loaded?state.employees:[],rows=hrIntegrityBuild_(records,hrProfileDate_(hrRetirementToday_()));
   const search=d.querySelector("[data-health-search]").value.trim().toLowerCase();
   const matches=rows.filter(row=>!search||[row.code,row.name,row.issue,row.severity].join(" ").toLowerCase().includes(search));
   d.querySelector("[data-health-summary]").textContent=loaded?records.length+" employee records • "+rows.length+" review flags • "+rows.filter(row=>row.severity==="Duplicate").length+" duplicate-code flags":"Employee directory not loaded; use dashboard Refresh.";
