@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.8.6",
+    FRONTEND_VERSION: "1.8.7",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -3428,6 +3428,7 @@ function openEmployeeDetails(e) {
   }));
   refs.employeeDetailsContent.scrollTop = 0;
   refs.detailsEditButton.hidden = "admin" !== state.role;
+  const printButton=document.getElementById("hrPrintServiceProfile");if(printButton)printButton.disabled=!String(e["Employee Code"]||"").trim()||!state.attentionEmployeeLoadedAt;
   if (!refs.employeeDetailsDialog.open) refs.employeeDetailsDialog.showModal();
 }
 
@@ -4684,6 +4685,7 @@ function hrIntegrityBuild_(employees,today){
   return rows.sort((a,b)=>Number(b.severity==="Duplicate")-Number(a.severity==="Duplicate")||a.name.localeCompare(b.name)||a.issue.localeCompare(b.issue));
 }
 function hrHealthReset_(){
+  hrServicePrintReset_();
   hrLayoutSessionReset_();
   hrAdminReset_();
   hrBackupCentreReset_();
@@ -5442,3 +5444,61 @@ function hrLayoutInit_(){
   });
 }
 document.addEventListener("DOMContentLoaded",hrLayoutInit_);
+
+
+/* A4 administrative service snapshot. Only explicitly selected core fields;
+   never copy the profile DOM, contact details, personal remarks or custom fields. */
+function hrServicePrintData_(employee,todayIso){
+  const today=hrProfileDate_(todayIso),status=strengthStatus(employee,todayIso),recorded=hrRecordedStrength_(employee),present=isPresentStrengthStatus(status);
+  const retired=["Retired","Retired Oth Off"].includes(status),joining=hrProfileDate_(employee["DoJ Govt"]),office=hrProfileDate_(employee["DoJ in Current Office"]||employee["DoJ in ADG"]),retirement=hrProfileDate_(employee.DoR),relieving=hrProfileDate_(employee["Relieving Date"]);
+  const val=v=>String(v??"").trim()||"Not recorded";
+  const date=v=>{const d=hrProfileDate_(v);return d?formatDate(toIsoLocal(d)):String(v??"").trim()?"Invalid date — verify":"Not recorded";};
+  const govtEnd=present?today:retired&&retirement&&retirement<=today?retirement:null;
+  const officeEnd=present?today:relieving&&relieving<=today?relieving:retired&&retirement&&retirement<=today?retirement:null;
+  const rows=[["Employee code",val(employee["Employee Code"])],["Designation",val(employee.Designation)],["Group",val(employee.Grp)],["Effective strength status",status],["Government joining",date(employee["DoJ Govt"])],["Joining date in recorded office",date(employee["DoJ in Current Office"]||employee["DoJ in ADG"])],["Recorded retirement date",date(employee.DoR)],["Actual recorded relieving date",date(employee["Relieving Date"])]];
+  const notes=[];
+  if(recorded!==status)notes.push("Automatic retirement display: recorded retirement date has passed. Saved strength status remains "+recorded+". Verify the actual relieving date and update the employee master as appropriate.");
+  if(!retirement)notes.push("Recorded retirement date is missing or invalid; verify the service record.");
+  if(joining&&retirement&&retirement<joining)notes.push("Retirement precedes Government joining; verify recorded dates.");
+  if(office&&joining&&office<joining)notes.push("Office joining precedes Government joining; verify recorded dates.");
+  if(office&&relieving&&relieving<office)notes.push("Relieving precedes office joining; verify recorded dates.");
+  if(office&&today&&office>today)notes.push("Recorded office joining is after the reference date.");
+  const metrics=[["Elapsed since Government joining",hrProfileDuration_(hrProfileMonths_(joining,govtEnd))],["Recorded office tenure",hrProfileDuration_(hrProfileMonths_(office,officeEnd))]];
+  if(present&&retirement&&today){const days=hrAttentionDays_(employee.DoR,today);metrics.push(["Days to recorded retirement",days===0?"Today":days===null?"Not available":String(days)+" days"]);}
+  else metrics.push(["Retirement countdown","Not applicable"]);
+  const milestones=[["Government joining",joining],["Recorded office joining",office],["Recorded relieving",relieving],["Recorded retirement",retirement]].filter(x=>x[1]).sort((a,b)=>a[1]-b[1]).map(([label,d])=>[label,formatDate(toIsoLocal(d)),today&&d>today?"Future recorded date":"Recorded date"]);
+  return {name:val(employee["Employee Name"]),status,rows,metrics,milestones,notes};
+}
+function hrServicePrintReset_(){
+  document.body.classList.remove("printing-service-profile");
+  const area=document.getElementById("hrServicePrintArea");if(area){area.hidden=true;area.textContent="";}
+  document.getElementById("hrServicePrintPageStyle")?.remove();
+}
+function hrServicePrint_(){
+  if(!state.token||refs.dashboardView.hidden||!refs.employeeDetailsDialog.open||!state.attentionEmployeeLoadedAt)return;
+  if(state.inlineEditCode||refs.employeeDialog?.open){showToast("Save or cancel employee edits before printing.",true);return;}
+  const code=String(state.detailEmployeeCode||"");
+  const matches=state.employees.filter(e=>String(e["Employee Code"]||"")===code&&code);
+  if(matches.length!==1){showToast("Employee record is missing or duplicated. Refresh and verify before printing.",true);return;}
+  hrServicePrintReset_();
+  const today=hrRetirementToday_(),data=hrServicePrintData_(matches[0],today),area=document.getElementById("hrServicePrintArea");
+  if(!area)return;
+  const stamp=new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"}).format(new Date(state.attentionEmployeeLoadedAt));
+  const table=(rows,cls="")=>'<table class="'+cls+'"><tbody>'+rows.map(([label,value])=>'<tr><th scope="row">'+escapeHtml(label)+'</th><td>'+escapeHtml(value)+'</td></tr>').join("")+'</tbody></table>';
+  area.innerHTML='<header class="hr-sp-heading"><p>O/o ADG(B), CPWD, Bengaluru</p><h1>Employee service profile</h1><p>Internal administrative reference · As on '+escapeHtml(formatDate(today))+'</p></header>'+
+    '<section class="hr-sp-identity"><h2>'+escapeHtml(data.name)+'</h2><p>'+escapeHtml(data.status)+'</p></section>'+
+    '<section><h3>01 · Service particulars</h3>'+table(data.rows)+'</section>'+
+    '<section><h3>02 · Service duration</h3>'+table(data.metrics)+'<p class="hr-sp-note">Calendar duration based on recorded dates; not qualifying service, pension entitlement or certified service-book verification.</p></section>'+
+    '<section><h3>03 · Recorded milestones</h3>'+(data.milestones.length?'<table><thead><tr><th>Milestone</th><th>Date</th><th>Basis</th></tr></thead><tbody>'+data.milestones.map(row=>'<tr>'+row.map(value=>'<td>'+escapeHtml(value)+'</td>').join("")+'</tr>').join("")+'</tbody></table>':'<p class="hr-sp-note">No valid service milestone dates recorded.</p>')+'</section>'+
+    (data.notes.length?'<section class="hr-sp-review"><h3>Record verification</h3><ul>'+data.notes.map(note=>'<li>'+escapeHtml(note)+'</li>').join("")+'</ul></section>':'')+
+    '<footer class="hr-sp-footer"><p>Source: HR Dashboard employee master · Last loaded '+escapeHtml(stamp)+' IST.</p><p>Not a certified service book extract. Verify with official records before administrative use. Contact details, personal particulars, administrative remarks and custom fields are excluded.</p></footer>';
+  const style=document.createElement("style");style.id="hrServicePrintPageStyle";style.textContent="@media print{@page{size:A4 portrait;margin:12mm}@page hrServiceProfile{size:A4 portrait;margin:12mm}}";document.head.appendChild(style);
+  document.body.classList.remove("printing-report","printing-diary");document.body.classList.add("printing-service-profile");area.hidden=false;
+  try{window.print();}catch(error){hrServicePrintReset_();showToast("Print could not start: "+friendlyError(error),true);}
+}
+function hrServicePrintInit_(){
+  document.getElementById("hrPrintServiceProfile")?.addEventListener("click",hrServicePrint_);
+  window.addEventListener("afterprint",hrServicePrintReset_);
+  document.getElementById("employeeDetailsDialog")?.addEventListener("close",hrServicePrintReset_);
+}
+document.addEventListener("DOMContentLoaded",hrServicePrintInit_);
