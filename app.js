@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.8.5",
+    FRONTEND_VERSION: "1.8.6",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -533,6 +533,7 @@ function applyEmployeePayload(e, t = {}) {
     code: "INVALID_RESPONSE"
   });
   hrReportInvalidate_();
+  hrLayoutAccept_(e.workspaceLayout,e.workspaceLayoutAvailable===true);
   state.verifiedBackupAvailable = e.verifiedBackupAvailable === true;
   hrBackupCentreVisibility_();
   state.customRegistersAvailable = e.customRegistersAvailable === true;
@@ -1984,7 +1985,7 @@ function updateStats() {
   if (!refs.statCardGrid) return;
   const e = statCardCatalog(),
     t = new Map(e.map(e => [e.id, e])),
-    r = ["total", "present", "present-sensitive", "present-nonsensitive", "retiring-24", "group-B"];
+    r = hrLayoutOffice_.cards;
   let s = (state.statCardSelection || readStatCardSelection() || r).filter(e => t.has(e));
   s.length || (s = r.filter(e => t.has(e))), s.length || (s = e.slice(0, 6).map(e => e.id)), state.statCardSelection = s, refs.statCardGrid.innerHTML = s.map(e => statCardHtml(t.get(e))).join("")
 }
@@ -2012,7 +2013,7 @@ function handleStatCardToggle(e) {
 }
 
 function resetStatCardSelection() {
-  state.statCardSelection = null, localStorage.removeItem(STAT_CARD_STORAGE_KEY), updateStats(), renderStatCardOptions(), showToast("Default stat cards restored.")
+  state.statCardSelection = null, localStorage.removeItem(STAT_CARD_STORAGE_KEY), updateStats(), renderStatCardOptions(), showToast("Office-default stat cards restored.")
 }
 
 function openReports() {
@@ -4683,6 +4684,7 @@ function hrIntegrityBuild_(employees,today){
   return rows.sort((a,b)=>Number(b.severity==="Duplicate")-Number(a.severity==="Duplicate")||a.name.localeCompare(b.name)||a.issue.localeCompare(b.issue));
 }
 function hrHealthReset_(){
+  hrLayoutSessionReset_();
   hrAdminReset_();
   hrBackupCentreReset_();
   hrRetirementViewDay_="";state.attentionEmployeeLoadedAt=0;
@@ -5278,19 +5280,20 @@ document.addEventListener("DOMContentLoaded",hrSimpleNavInit_);
 
 /* Central administration workspace. Read each existing setting independently;
    never overwrite unrelated settings or submit fields that failed to load. */
-let hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false},hrAdminBusy_=false,hrAdminGeneration_=0,hrAdminSectionName_="modules",hrAdminFailures_=[];
+let hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false,layout:false},hrAdminBusy_=false,hrAdminGeneration_=0,hrAdminSectionName_="modules",hrAdminFailures_=[];
 function hrAdminAllowed_(){return Boolean(state.token&&state.role==="admin"&&!refs.dashboardView.hidden);}
 function hrAdminReset_(){
-  hrAdminGeneration_++;hrAdminBusy_=false;hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false};hrAdminFailures_=[];
+  hrAdminGeneration_++;hrAdminBusy_=false;hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false,layout:false};hrAdminFailures_=[];
   const d=document.getElementById("administrationDialog");if(d){d.querySelector("#fileRegisterSpreadsheetUrl").value="";d.querySelector("#viewerFileRegisterEnabled").checked=false;d.querySelector("#securitySettingsError").textContent="";d.querySelector("[data-admin-load-status]").textContent="";}
 }
 function hrAdminSection_(name){
-  if(!["modules","security","storage"].includes(name))return;
+  if(!["modules","security","storage","layout"].includes(name))return;
   hrAdminSectionName_=name;
   const d=refs.administrationDialog;
   d.querySelectorAll("[data-admin-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.adminTab===name)));
   d.querySelectorAll("[data-admin-panel]").forEach(p=>p.hidden=p.dataset.adminPanel!==name);
   refs.saveSecuritySettingsButton.hidden=name!=="security";
+  if(name==="layout")hrLayoutRender_();
 }
 function hrAdminControls_(){
   const d=refs.administrationDialog;if(!d)return;
@@ -5304,6 +5307,7 @@ function hrAdminControls_(){
   d.querySelector("[data-admin-refresh]").disabled=blocked;
   d.querySelectorAll("[data-close-dialog=administrationDialog]").forEach(b=>b.disabled=hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_);
   hrSanctionVisibility_();hrReviewVisibility_();hrCustomVisibility_();
+  hrLayoutControls_();
   if(blocked)for(const el of d.querySelectorAll("#hrSanctionSetting input,#hrSanctionSetting button,[data-review-setting] input,[data-review-setting] button,#hrCustomSettingsButton"))el.disabled=true;
   const stateLabel=(selector,available,enabled)=>{const el=d.querySelector(selector);if(el){el.textContent=available?(enabled?"Enabled":"Disabled"):"Backend update required";el.dataset.state=available?(enabled?"active":"inactive"):"unavailable";}};
   stateLabel("[data-admin-archive]",Boolean(state.workArchiveEnabled),true);
@@ -5320,7 +5324,7 @@ function hrAdminControls_(){
 async function hrAdminLoad_(){
   if(!hrAdminAllowed_()||hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_)return;
   const token=state.token,generation=++hrAdminGeneration_;
-  hrAdminBusy_=true;hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false};hrAdminFailures_=[];refs.securitySettingsError.textContent="";hrAdminControls_();
+  hrAdminBusy_=true;hrAdminReady_={security:false,file:false,viewer:false,sanction:false,review:false,layout:false};hrAdminFailures_=[];refs.securitySettingsError.textContent="";hrAdminControls_();
   const jobs=[
     ["security","getSecuritySettings",response=>{if(!SESSION_ALLOWED_TIMEOUT_MINUTES.includes(Number(response?.sessionTimeoutMinutes)))throw Error("Invalid timeout response.");applySessionTimeoutResponse(response);armSessionIdleTimer();}],
     ["file","getFileRegisterSettings",response=>{if(typeof response?.spreadsheetId!=="string")throw Error("Invalid spreadsheet setting.");refs.fileRegisterSpreadsheetUrl.value=response.spreadsheetId?"https://docs.google.com/spreadsheets/d/"+response.spreadsheetId+"/edit":"";}],
@@ -5328,6 +5332,7 @@ async function hrAdminLoad_(){
   ];
   if(state.sanctionedModuleAvailable)jobs.push(["sanction","getSanctionedModule",response=>{if(typeof response?.enabled!=="boolean")throw Error("Invalid module response.");state.sanctionedModuleEnabled=response.enabled;if(!response.enabled){hrSanctionRecords_.clear();hrSanctionLoaded_=false;}hrReportInvalidate_();}]);
   if(state.personnelReviewAvailable)jobs.push(["review","getPersonnelReviewSettings",response=>{if(typeof response?.macp!=="boolean"||typeof response?.apar!=="boolean")throw Error("Invalid review settings.");hrReviewApplySettings_(response);}]);
+  if(hrLayoutAvailable_)jobs.push(["layout","getWorkspaceLayout",response=>{if(!hrLayoutValid_(response?.layout))throw Error("Invalid workspace layout response.");hrLayoutAccept_(response.layout,true);hrLayoutDraft_=hrLayoutCopy_(hrLayoutOffice_);hrLayoutRender_();}]);
   // Requests are read-only; keep the failure of one module independent of the others.
   await Promise.all(jobs.map(async ([key,action,accept])=>{
     try{const response=await apiRequest(action,{});if(token===state.token&&generation===hrAdminGeneration_&&refs.administrationDialog.open){accept(response);hrAdminReady_[key]=true;}}
@@ -5365,6 +5370,75 @@ function hrAdminInit_(){
     });
   });
   d.addEventListener("cancel",e=>{if(hrAdminBusy_||hrSanctionBusy_||hrReviewBusy_)e.preventDefault();});
-  d.addEventListener("close",()=>hrAdminReset_());
+  d.addEventListener("close",()=>{hrLayoutDraft_=null;hrAdminReset_();});
 }
 document.addEventListener("DOMContentLoaded",hrAdminInit_);
+
+
+/* Office-wide presentation settings; server authorization remains independent. */
+const hrLayoutNav_=[["hrAttentionButton","Attention Centre"],["hrWorkButton","Pending Work"],["workDiaryButton","Work Diary"],["hrServiceButton","Service Registers"],["reportsButton","Reports & Print"],["stickyNotesButton","Target / Reminder"],["fileRegisterButton","File Register"],["fr56Open","FR 56(j) Register"],["hrCustomButton","Custom Registers"],["hrHealthButton","System Health"]];
+const hrLayoutCards_=[["total","Total employees"],["present","Present strength"],["present-sensitive","Present · Sensitive"],["present-nonsensitive","Present · Non-sensitive"],["retiring-24","Retiring in 24 months"],...["Present","Present Oth Off","Relieved","Relieved Oth Off","Transferred","Transferred Oth Off","Retired","Retired Oth Off"].map(s=>["strength-"+s,s+" employees"]),...["A","B","C","D"].map(s=>["group-"+s,"Group "+s+" employees"])];
+function hrLayoutDefault_(){return {revision:"default",nav:hrLayoutNav_.map(x=>x[0]),pinned:5,cards:["total","present","present-sensitive","present-nonsensitive","retiring-24","group-B"],showAlerts:true,showQuickDiary:true};}
+function hrLayoutCopy_(v){return {...v,nav:[...v.nav],cards:[...v.cards]};}
+function hrLayoutValid_(v){const list=(a,allowed)=>Array.isArray(a)&&a.every(x=>allowed.includes(x))&&new Set(a).size===a.length;return Boolean(v&&typeof v.revision==="string"&&v.revision.length>0&&v.revision.length<=64&&list(v.nav,hrLayoutNav_.map(x=>x[0]))&&v.nav.length===hrLayoutNav_.length&&Number.isInteger(v.pinned)&&v.pinned>=0&&v.pinned<=6&&list(v.cards,hrLayoutCards_.map(x=>x[0]))&&v.cards.length>=1&&v.cards.length<=6&&typeof v.showAlerts==="boolean"&&typeof v.showQuickDiary==="boolean");}
+let hrLayoutOffice_=hrLayoutDefault_(),hrLayoutAvailable_=false,hrLayoutDraft_=null;
+function hrLayoutApply_(){
+  const primary=document.getElementById("hrPrimaryNav"),secondary=document.querySelector("#hrSecondaryNav .hr-secondary-nav-body"),dashboard=document.getElementById("dashboardView");
+  if(!primary||!secondary||!dashboard)return;
+  hrLayoutOffice_.nav.forEach((id,index)=>{const item=document.getElementById(id);if(item)(index<hrLayoutOffice_.pinned?primary:secondary).append(item);});
+  primary.hidden=hrLayoutOffice_.pinned===0;
+  dashboard.dataset.officeAlerts=String(hrLayoutOffice_.showAlerts);
+  dashboard.dataset.officeQuickDiary=String(hrLayoutOffice_.showQuickDiary);
+}
+function hrLayoutAccept_(value,available){
+  const next=hrLayoutValid_(value)?hrLayoutCopy_(value):hrLayoutDefault_(),changed=JSON.stringify(next)!==JSON.stringify(hrLayoutOffice_);
+  hrLayoutAvailable_=Boolean(available&&state.role==="admin");
+  hrLayoutOffice_=next;
+  if(changed){state.statCardSelection=readStatCardSelection()||null;hrLayoutApply_();}
+}
+function hrLayoutSessionReset_(){hrLayoutOffice_=hrLayoutDefault_();hrLayoutAvailable_=false;hrLayoutDraft_=null;state.statCardSelection=null;hrLayoutApply_();}
+function hrLayoutControls_(){
+  const d=document.querySelector("[data-admin-panel=layout]");if(!d)return;
+  const ready=hrAdminAllowed_()&&hrLayoutAvailable_&&hrAdminReady_.layout&&!hrAdminBusy_&&!hrSanctionBusy_&&!hrReviewBusy_;
+  d.querySelector("[data-layout-status]").textContent=!hrLayoutAvailable_?"Office-wide layout requires backend v1.6.15.":!hrAdminReady_.layout?"Refresh settings to confirm the current office layout.":"Saved centrally for this HR installation; presentation only. Personal stat-card selections take precedence until reset.";
+  d.querySelectorAll("button,input,select").forEach(el=>{el.disabled=!ready||el.dataset.layoutBoundary==="true";});
+}
+function hrLayoutRender_(){
+  const d=document.querySelector("[data-admin-panel=layout]");if(!d)return;
+  if(!hrLayoutDraft_)hrLayoutDraft_=hrLayoutCopy_(hrLayoutOffice_);
+  const v=hrLayoutDraft_,names=new Map(hrLayoutNav_);
+  d.querySelector("[data-layout-pinned]").value=String(v.pinned);
+  d.querySelector("[data-layout-alerts]").checked=v.showAlerts;
+  d.querySelector("[data-layout-diary]").checked=v.showQuickDiary;
+  d.querySelector("[data-layout-nav]").innerHTML=v.nav.map((id,i)=>'<div class="hr-layout-row"><span class="hr-layout-name">'+escapeHtml(names.get(id))+'</span><small>'+ (i<v.pinned?"Pinned":"More")+'</small><button type="button" data-layout-move="'+i+'" data-direction="-1" data-layout-boundary="'+(i===0)+'" aria-label="Move '+escapeAttribute(names.get(id))+' up">↑</button><button type="button" data-layout-move="'+i+'" data-direction="1" data-layout-boundary="'+(i===v.nav.length-1)+'" aria-label="Move '+escapeAttribute(names.get(id))+' down">↓</button></div>').join("");
+  d.querySelector("[data-layout-cards]").innerHTML=hrLayoutCards_.map(([id,label])=>'<label><input type="checkbox" data-layout-card="'+escapeAttribute(id)+'"'+(v.cards.includes(id)?" checked":"")+'>'+escapeHtml(label)+'</label>').join("");
+  d.querySelector("[data-layout-card-count]").textContent=v.cards.length+" of 6 selected";
+  hrLayoutControls_();
+}
+function hrLayoutInit_(){
+  const d=document.querySelector("[data-admin-panel=layout]");if(!d)return;
+  hrLayoutApply_();
+  d.addEventListener("change",event=>{
+    if(!hrLayoutDraft_||!hrAdminReady_.layout||hrAdminBusy_)return;
+    const el=event.target,v=hrLayoutDraft_;
+    if(el.matches("[data-layout-pinned]"))v.pinned=Number(el.value);
+    else if(el.matches("[data-layout-alerts]"))v.showAlerts=el.checked;
+    else if(el.matches("[data-layout-diary]"))v.showQuickDiary=el.checked;
+    else if(el.matches("[data-layout-card]")){const id=el.dataset.layoutCard;if(el.checked&&v.cards.length<6)v.cards.push(id);else if(!el.checked&&v.cards.length>1)v.cards=v.cards.filter(x=>x!==id);else showToast("Choose between one and six statistics cards.",true);}
+    hrLayoutRender_();
+  });
+  d.addEventListener("click",event=>{
+    const b=event.target.closest("button");if(!b||b.disabled||!hrLayoutDraft_||!hrAdminReady_.layout||hrAdminBusy_)return;
+    if(b.hasAttribute("data-layout-move")){const i=Number(b.dataset.layoutMove),k=i+Number(b.dataset.direction),a=hrLayoutDraft_.nav;if(i>=0&&k>=0&&i<a.length&&k<a.length)[a[i],a[k]]=[a[k],a[i]];hrLayoutRender_();}
+    else if(b.hasAttribute("data-layout-reset")){hrLayoutDraft_={...hrLayoutDefault_(),revision:hrLayoutOffice_.revision};hrLayoutRender_();}
+    else if(b.hasAttribute("data-layout-save")){
+      const draft=hrLayoutCopy_(hrLayoutDraft_);
+      if(!hrLayoutValid_(draft)||!confirm("Save this workspace layout as the office default for all users? Access permissions and existing records will remain unchanged."))return;
+      hrAdminSave_("layout","saveWorkspaceLayout",draft,response=>{
+        if(!response?.saved||!hrLayoutValid_(response.layout))throw Error("Workspace save not confirmed.");
+        hrLayoutAccept_(response.layout,true);hrLayoutDraft_=hrLayoutCopy_(hrLayoutOffice_);updateStats();hrLayoutRender_();showToast("Office workspace layout saved. Other users receive it on next refresh or login.");
+      });
+    }
+  });
+}
+document.addEventListener("DOMContentLoaded",hrLayoutInit_);
