@@ -2,6 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <link rel="canonical" href="https://saradasutar.github.io/HR/">
+  <script>
+  (function () {
+    var path = window.location.pathname;
+    if (/^\/hr(?:\/index\.html|\/)?$/i.test(path) && path !== '/HR/') {
+      window.location.replace('/HR/' + window.location.search + window.location.hash);
+    }
+  })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#075985">
   <meta name="description" content="O/o ADG(B), CPWD Bengaluru HR Dashboard">
@@ -13,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261206-integrated-audit-1" as="script">
+  <link rel="preload" href="app.js?v=20261206-simple-nav-1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -446,6 +455,29 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
 #hrBackupCentreDialog button{min-height:36px}
 }
 </style>
+<style id="hr-simple-nav-v1">
+@media screen{
+#dashboardView .hr-secondary-nav{margin:4px 0 5px;min-width:0}
+#dashboardView .hr-secondary-nav>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;color:inherit;font-weight:650;font-size:12px;min-height:36px}
+#dashboardView .hr-secondary-nav>summary::-webkit-details-marker{display:none}
+#dashboardView .hr-secondary-nav>summary>span:first-child{font-size:19px;line-height:1;min-width:22px;text-align:center}
+#dashboardView .hr-secondary-nav .hr-nav-chevron{margin-left:auto;transition:transform .15s}
+#dashboardView .hr-secondary-nav[open] .hr-nav-chevron{transform:rotate(180deg)}
+#dashboardView .hr-secondary-nav:not([open])>.hr-secondary-nav-body{display:none!important}
+#dashboardView .hr-secondary-nav-body{display:grid;gap:2px;padding:3px 0 3px 6px;border-left:1px solid #a9c7cf;margin-left:10px}
+#dashboardView .hr-header-menu-body button:not([hidden]){color:#173e51!important;background:#fff!important;border:1px solid #c4d9df!important;min-height:36px!important}
+#dashboardView .hr-header-menu-body :is(.last-updated,.dashboard-version-pair){color:#365c70!important}
+#dashboardView .hr-header-menu-body{max-height:min(420px,65dvh);overflow:auto}
+#dashboardView .hr-directory-tools-body{max-height:min(470px,65dvh);overflow:auto}
+#dashboardView .dashboard-sidebar.collapsed .hr-secondary-nav>summary{justify-content:center;padding:6px}
+#dashboardView .dashboard-sidebar.collapsed .hr-secondary-nav>summary .sidebar-nav-label,#dashboardView .dashboard-sidebar.collapsed .hr-secondary-nav>summary .hr-nav-chevron{display:none!important}
+#dashboardView .dashboard-sidebar.collapsed .hr-secondary-nav-body{margin-left:0;padding-left:0;border:0}
+@media(max-width:899px){
+#dashboardView .hr-mobile-shortcuts{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important;padding:5px 8px!important;overflow:visible!important}
+#dashboardView .hr-mobile-shortcuts button{min-width:0!important;width:100%!important;font-size:11px!important;padding:6px 3px!important;white-space:normal!important;line-height:1.2!important;min-height:36px!important}
+}
+}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -496,7 +528,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.8.3</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.8.4</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -507,20 +539,25 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   <div id="dashboardView" class="dashboard-view" hidden>
     <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
     <nav id="dashboardSidebar" class="dashboard-sidebar" aria-label="HR workspace navigation">
-      <div class="sidebar-brand"><span class="sidebar-brand-icon">HR</span><span class="sidebar-brand-text">Command Centre</span></div>
+      <div class="sidebar-brand"><span class="sidebar-brand-icon">HR</span><span class="sidebar-brand-text">HR workspace</span></div>
       <button id="sidebarHomeButton" class="sidebar-nav-item is-home" type="button"><span class="sidebar-nav-icon" aria-hidden="true">🏠</span><span class="sidebar-nav-label">Employee Directory</span></button>
       <button id="hrAttentionButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Administrative Attention Centre"><span class="sidebar-nav-icon" aria-hidden="true">◉</span><span class="sidebar-nav-label">Attention Centre</span></button>
       <button id="hrWorkButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Pending Work Centre"><span class="sidebar-nav-icon" aria-hidden="true">☷</span><span class="sidebar-nav-label">Pending Work</span></button>
-      <p class="sidebar-section-label">Quick access</p>
-      <button id="stickyNotesButton" class="sidebar-nav-item sticky-launch-btn" type="button" aria-haspopup="dialog" title="Target / Reminder"><span class="sidebar-nav-icon" aria-hidden="true">📌</span><span class="sidebar-nav-label">Target / Reminder</span><b id="stickyActiveCount">0</b></button>
+      <p class="sidebar-section-label">Daily work</p>
       <button id="workDiaryButton" class="sidebar-nav-item diary-launch-btn" type="button" aria-haspopup="dialog" title="Work Diary — search, calendar, print"><span class="sidebar-nav-icon" aria-hidden="true">📔</span><span class="sidebar-nav-label">Work Diary</span><b id="workDiaryCount">0</b></button>
-      <button id="fileRegisterButton" class="sidebar-nav-item file-register-launch-btn" type="button" aria-haspopup="dialog" title="File Register"><span class="sidebar-nav-icon" aria-hidden="true">📁</span><span class="sidebar-nav-label">File Register</span><b id="fileRegisterCount">0</b></button>
-      <p class="sidebar-section-label">Service &amp; reports</p>
+      <p class="sidebar-section-label">Registers &amp; reports</p>
       <button id="hrServiceButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Administrative Service Registers"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Service Registers</span></button>
-      <button id="fr56Open" class="sidebar-nav-item" type="button" title="FR 56(j) Register"><span class="sidebar-nav-icon" aria-hidden="true">▣</span><span class="sidebar-nav-label">FR 56(j) Register</span></button>
       <button id="reportsButton" class="sidebar-nav-item" type="button" title="Reports &amp; Print"><span class="sidebar-nav-icon" aria-hidden="true">▤</span><span class="sidebar-nav-label">Reports &amp; Print</span></button>
+      <details id="hrSecondaryNav" class="hr-secondary-nav">
+        <summary><span aria-hidden="true">⋯</span><span class="sidebar-nav-label">More workspace tools</span><span class="hr-nav-chevron" aria-hidden="true">▾</span></summary>
+        <div class="hr-secondary-nav-body">
+      <button id="stickyNotesButton" class="sidebar-nav-item sticky-launch-btn" type="button" aria-haspopup="dialog" title="Target / Reminder"><span class="sidebar-nav-icon" aria-hidden="true">📌</span><span class="sidebar-nav-label">Target / Reminder</span><b id="stickyActiveCount">0</b></button>
+      <button id="fileRegisterButton" class="sidebar-nav-item file-register-launch-btn" type="button" aria-haspopup="dialog" title="File Register"><span class="sidebar-nav-icon" aria-hidden="true">📁</span><span class="sidebar-nav-label">File Register</span><b id="fileRegisterCount">0</b></button>
+      <button id="fr56Open" class="sidebar-nav-item" type="button" title="FR 56(j) Register"><span class="sidebar-nav-icon" aria-hidden="true">▣</span><span class="sidebar-nav-label">FR 56(j) Register</span></button>
       <button id="hrCustomButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" hidden><span class="sidebar-nav-icon" aria-hidden="true">▦</span><span class="sidebar-nav-label">Custom Registers</span></button>
       <button id="hrHealthButton" class="sidebar-nav-item admin-only" type="button" aria-haspopup="dialog" title="Data integrity and backup health" hidden><span class="sidebar-nav-icon" aria-hidden="true">✓</span><span class="sidebar-nav-label">System Health</span></button>
+        </div>
+      </details>
       <details class="hr-quick-diary-fold">
         <summary title="Expand quick diary">Quick Diary <span aria-hidden="true">+</span></summary>
         <div class="sidebar-quick-diary">
@@ -566,12 +603,12 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.8.3</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.8.4</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
 
-              <button type="button" class="soft-btn" data-hr-shortcut="changePasswordButton">Change password</button>
+              <button id="changePasswordButton" type="button" class="soft-btn" hidden>Change password</button>
             </div>
           </details>
           <button id="logoutButton" class="logout-btn" type="button">Logout</button>
@@ -608,14 +645,9 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
     <main class="page-shell">
       <nav class="hr-mobile-shortcuts" aria-label="Quick navigation">
         <button type="button" data-hr-shortcut="sidebarHomeButton">Employees</button>
-        <button type="button" data-hr-shortcut="hrAttentionButton">Attention</button>
-        <button type="button" data-hr-shortcut="workDiaryButton">Diary</button>
-        <button type="button" data-hr-shortcut="stickyNotesButton">Reminders</button>
         <button type="button" data-hr-shortcut="reportsButton">Reports</button>
         <button type="button" data-hr-shortcut="hrServiceButton">Registers</button>
         <button type="button" data-hr-shortcut="hrWorkButton">Pending work</button>
-        <button type="button" data-hr-shortcut="fileRegisterButton">Files</button>
-        <button type="button" data-hr-shortcut="fr56Open">FR 56(j)</button>
       </nav>
       <section class="data-panel">
         <div class="panel-heading">
@@ -641,7 +673,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
 
 
             <details id="hrDirectoryTools" class="hr-directory-tools">
-              <summary>More tools <span aria-hidden="true">▾</span></summary>
+              <summary>Export &amp; tools <span aria-hidden="true">▾</span></summary>
               <div class="hr-directory-tools-body" role="group" aria-label="Additional directory tools">
             <button id="resetColumnWidthsButton" class="soft-btn column-width-reset-btn" type="button" title="Restore the original dashboard column widths" disabled><span class="action-card-label"><span>Reset</span><span>widths</span></span></button>
             <button id="saveOrderButton" class="soft-btn save-order-btn admin-only" type="button" title="Save the current filter and employee order on this device" hidden>Save order</button>
@@ -1358,7 +1390,6 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
     </div>
   </dialog>
 
-  <button id="changePasswordButton" class="security-fab" type="button" hidden title="Change password">🔐</button>
   <div id="loadingOverlay" class="loading-overlay" hidden><div class="spinner"></div><p id="loadingText">Loading…</p></div>
   <div id="toastRegion" class="toast-region" aria-live="polite"></div>
 
@@ -1387,8 +1418,8 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261206-integrated-audit-1"></script>
-  <script src="app.js?v=20261206-integrated-audit-1"></script>
+  <script src="hr-xlsx.js?v=20261206-simple-nav-1"></script>
+  <script src="app.js?v=20261206-simple-nav-1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
