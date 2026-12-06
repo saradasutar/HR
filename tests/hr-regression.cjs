@@ -1,7 +1,7 @@
 // Synthetic regression checks. No employee data, credentials, or network requests.
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
 const js=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8");
-const names=["toIsoDate","toIsoLocal","parseDate","hrProfileDate_","hrProfileMonths_","hrProfileDuration_","hrWorkParse_","hrWorkEncode_","hrWorkLabels_","hrAlertMatches_","hrTrustedApiOrigin_","hrTrustedApiMessage_","hrTrustedBackupUrl_","strengthStatus","hrRecordedStrength_","hrRetirementToday_","isPresentStrengthStatus","hrIntegrityBuild_","csvEscape","hrAdminCsvSafe_","hrAdminReportSpec_","hrAttentionDays_","formatDate","hrServicePrintData_"];
+const names=["toIsoDate","toIsoLocal","parseDate","hrProfileDate_","hrProfileMonths_","hrProfileDuration_","hrWorkParse_","hrWorkEncode_","hrWorkLabels_","hrAlertMatches_","hrTrustedApiOrigin_","hrTrustedApiMessage_","hrTrustedBackupUrl_","strengthStatus","hrRecordedStrength_","hrRetirementToday_","isPresentStrengthStatus","hrIntegrityBuild_","csvEscape","hrAdminCsvSafe_","hrAdminReportSpec_","hrAttentionDays_","formatDate","hrServicePrintData_","hrGlobalNormalize_","hrGlobalScore_"];
 const context=vm.createContext({URL,console,STRENGTH_STATUSES:["Present","Relieved","Transferred","Retired","Present Oth Off","Relieved Oth Off","Transferred Oth Off","Retired Oth Off"]});
 for(const name of names){
   const match=js.match(new RegExp("^function "+name+"\\([^\\n]*\\) ?\\{[\\s\\S]*?^\\}","m"));
@@ -100,3 +100,11 @@ profile=plain('hrServicePrintData_(employee,"2026-12-06")');
 assert.equal(profile.status,"Transferred");
 assert.equal(profile.metrics[0][1],"Not available");
 console.log("Service profile privacy, retirement boundary, invalid dates and preservation of saved records verified.");
+
+
+assert.equal(run('hrGlobalNormalize_("  FR 56(j) — RÉSUMÉ ")'),"fr 56 j resume");
+assert.ok(run('hrGlobalScore_("Retirement","Retirement","Report")')>run('hrGlobalScore_("Retirement","Upcoming retirement review","Register")'));
+assert.ok(run('hrGlobalScore_("TEST-001","Synthetic Employee","TEST-001 · Engineer")')>0);
+assert.ok(run('hrGlobalScore_("engineer synthetic","Synthetic Employee","TEST-001 · Engineer")')>0);
+assert.equal(run('hrGlobalScore_("unrelated","Employee","Register")'),-1);
+console.log("Global command search normalization, ranking and multi-word matching passed.");
