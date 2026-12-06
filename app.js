@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.8.2",
+    FRONTEND_VERSION: "1.8.3",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -532,16 +532,18 @@ function applyEmployeePayload(e, t = {}) {
   if (!Array.isArray(e && e.employees) || e.employees.some(row => !row || typeof row !== "object" || Array.isArray(row))) throw Object.assign(new Error("The backend response did not contain an employee list."), {
     code: "INVALID_RESPONSE"
   });
+  hrReportInvalidate_();
   state.verifiedBackupAvailable = e.verifiedBackupAvailable === true;
   hrBackupCentreVisibility_();
   state.customRegistersAvailable = e.customRegistersAvailable === true;
   hrCustomVisibility_();
   state.personnelReviewAvailable = e.personnelReviewAvailable === true;
   hrReviewApplySettings_(e.personnelReviewSettings||{});
+  if(e.workArchiveEnabled!==true||state.role!=="admin")hrPermanentHistoryReset_();
   state.workArchiveEnabled = e.workArchiveEnabled === true;
   state.sanctionedModuleAvailable = e.sanctionedModuleAvailable === true;
   state.sanctionedModuleEnabled = e.sanctionedModuleEnabled === true;
-  if(!hrSanctionEnabled_())hrSanctionRecords_.clear();
+  if(!hrSanctionEnabled_()){hrSanctionRecords_.clear();hrSanctionLoaded_=false;hrSanctionGeneration_++;hrSanctionBusy_=false;}
   hrSanctionVisibility_();
   hrRetirementViewDay_=hrRetirementToday_();
   state.attentionEmployeeLoadedAt = Date.now(), state.employees = e.employees, state.columns = Array.isArray(e.columns) && e.columns.length ? e.columns.map(String) : CORE_COLUMNS.slice(), state.customColumns = Array.isArray(e.customColumns) ? e.customColumns.filter(e => e && e.key).map(e => ({
@@ -2076,6 +2078,7 @@ function generateReport(e) {
   e && e.preventDefault();
   if (!state.token || refs.dashboardView.hidden) return;
   hrReportInvalidate_();
+  if(!state.attentionEmployeeLoadedAt){showToast("Load the employee directory before generating reports.",true);return;}
   if (hrAdminReportSpec_(refs.reportType.value)) return hrAdminReportGenerate_();
   const t = refs.reportType.value,
     r = parseDate(refs.reportReferenceDate.value) || new Date,
@@ -2122,7 +2125,7 @@ function generateReport(e) {
     selectedValue: a,
     textValue: l
   });
-  state.reportRows = d, state.reportColumns = reportColumns(t, r), state.reportTitle = c.title, state.reportCriteria = c.criteria, state.reportType = t, renderReport()
+  state.reportRows = d, state.reportColumns = reportColumns(t, r), state.reportTitle = c.title, state.reportCriteria = c.criteria, state.reportType = t, hrReportGeneratedSignature_=hrReportSignature_(), renderReport()
 }
 
 function describeReport(e, t) {
@@ -2324,7 +2327,7 @@ function resetReportPrintColumns() {
 }
 
 function renderReport() {
-  hrReportGeneratedSignature_ = hrReportSignature_();
+  if(!hrReportIsCurrent_()){hrReportInvalidate_();return;}
   const xlsx=document.getElementById("hrReportXlsx");if(xlsx)xlsx.disabled=!state.reportRows.length||!state.reportColumns.length;
   const e = state.reportRows.length,
     t = 0 === state.reportColumns.length;
@@ -3705,7 +3708,9 @@ function findDuplicateEmployeeCode(e) {
 }
 
 function exportFilteredCsv() {
-  const e = [state.columns.map(e => columnLabel(e))].concat(state.filtered.map(e => state.columns.map(t => t==="Strength Status"?strengthStatus(e):e[t] || ""))).map(e => e.map(csvEscape).join(",")).join("\r\n");
+  if(!state.token||refs.dashboardView.hidden||!state.attentionEmployeeLoadedAt||state.inlineEditCode||state.headerLabelsDirty)return showToast("Load saved records and finish edits before exporting.",true);
+  const columns=visibleTableColumns();
+  const e = [columns.map(columnLabel)].concat(state.filtered.map((e,i) => columns.map(t => t==="Sl No."?i+1:t==="Strength Status"?strengthStatus(e):e[t]??""))).map(e => e.map(hrAdminCsvSafe_).join(",")).join("\r\n");
   downloadBlob(new Blob(["\ufeff" + e], {
     type: "text/csv;charset=utf-8"
   }), `ADG_HR_Employees_${isoToday()}.csv`), showToast(`Exported ${state.filtered.length} employee record(s).`)
@@ -3917,9 +3922,12 @@ function hrRecordedStrength_(employee) {
   return String(employee && employee["Strength Status"] || "").trim() || "Not set";
 }
 function hrRetirementToday_() {
-  const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const minute=Math.floor(Date.now()/60000);
+  if(hrRetirementToday_.minute===minute&&hrRetirementToday_.value)return hrRetirementToday_.value;
+  const formatter=hrRetirementToday_.formatter||(hrRetirementToday_.formatter=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}));
+  const parts=formatter.formatToParts(new Date());
   const get=type=>parts.find(p=>p.type===type).value;
-  return get("year")+"-"+get("month")+"-"+get("day");
+  hrRetirementToday_.minute=minute;return hrRetirementToday_.value=get("year")+"-"+get("month")+"-"+get("day");
 }
 function strengthStatus(employee,referenceDate) {
   const recorded=hrRecordedStrength_(employee);
@@ -4115,13 +4123,16 @@ async function hrAttentionLoad_() {
   hrAttentionRows_=[];hrAttentionRender_();
   const [notes,diary]=await Promise.allSettled([apiRequest("getStickyNotes",{}),apiRequest("getDiaryEntries",{})]);
   if(token!==state.token||generation!==hrAttentionGeneration_||!dialog.open||refs.dashboardView.hidden)return;
-  const notesOk=notes.status==="fulfilled"&&Array.isArray(notes.value.notes);
-  const diaryOk=diary.status==="fulfilled"&&Array.isArray(diary.value.entries);
+  try{
+  const notesOk=notes.status==="fulfilled"&&Array.isArray(notes.value?.notes);
+  const diaryOk=diary.status==="fulfilled"&&Array.isArray(diary.value?.entries);
   const employeesOk=Boolean(state.attentionEmployeeLoadedAt)&&Array.isArray(state.employees);
   const pendingKey=employeesOk?pendingWorkColumnKey():"";
   hrAttentionRows_=hrAttentionBuild_(employeesOk?state.employees:[],notesOk?notes.value.notes:[],diaryOk?diary.value.entries:[],pendingKey,hrProfileDate_(hrRetirementToday_()));
   status.textContent=[employeesOk?"Employee directory: loaded "+new Date(state.attentionEmployeeLoadedAt).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"Employee directory: not loaded; use dashboard Refresh",notesOk?"Reminders: loaded":"Reminders: unavailable",diaryOk?"Diary: loaded":"Diary: unavailable",pendingKey?"Pending work: configured":"Pending work: unavailable / not configured"].join(" • ");
-  refresh.disabled=false;hrAttentionRender_();
+  hrAttentionRender_();
+  }catch(error){status.textContent="Attention records could not be prepared: "+friendlyError(error);hrAttentionRows_=[];hrAttentionRender_();}
+  finally{if(generation===hrAttentionGeneration_)refresh.disabled=false;}
 }
 function hrAttentionInit_() {
   const dialog=document.getElementById("hrAttentionDialog"),launch=document.getElementById("hrAttentionButton");
@@ -4259,8 +4270,9 @@ function hrRegisterRender_(){
   d.querySelector("[data-service-summary]").textContent=loaded?hrRegisterRows_.length+" matching "+(mode==="strength"?"designation/group rows":"employee records"):"Data unavailable";
   const target=d.querySelector("[data-service-results]");
   target.innerHTML=hrRegisterRows_.length?'<table><thead><tr><th>Sl No.</th>'+result.headers.map(label=>'<th>'+escapeHtml(label)+'</th>').join("")+(mode==="strength"?(hrSanctionEnabled_()?"<th>Action</th>":""):"<th>Action</th>")+'</tr></thead><tbody>'+hrRegisterRows_.map((row,i)=>'<tr><td>'+(i+1)+'</td>'+row.cells.map(value=>'<td>'+escapeHtml(value||"—")+'</td>').join("")+(mode==="strength"?(hrSanctionEnabled_()?'<td><button type="button" data-sanction-edit="'+i+'"'+(!hrSanctionLoaded_?" disabled":"")+'>Set posts</button></td>':""):'<td><button type="button" data-service-open="'+i+'"'+(row.code?"":" disabled")+'>Profile</button></td>')+'</tr>').join("")+'</tbody></table>':'<p class="hr-service-empty">No matching records in the loaded directory.</p>';
-  d.querySelector("[data-service-export]").disabled=!loaded||!hrRegisterRows_.length;
-  const xlsx=d.querySelector("[data-service-xlsx]");if(xlsx)xlsx.disabled=!loaded||!hrRegisterRows_.length||(mode==="strength"&&hrSanctionEnabled_()&&!hrSanctionLoaded_);
+  const exportBlocked=!loaded||!hrRegisterRows_.length||(mode==="strength"&&hrSanctionEnabled_()&&!hrSanctionLoaded_);
+  d.querySelector("[data-service-export]").disabled=exportBlocked;
+  const xlsx=d.querySelector("[data-service-xlsx]");if(xlsx)xlsx.disabled=exportBlocked;
   d.querySelectorAll("[data-service-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.serviceMode===mode)));
 }
 function hrRegisterFields_(){
@@ -4278,7 +4290,7 @@ function hrRegisterFields_(){
 }
 function hrRegisterCsv_(){
   const d=document.getElementById("hrServiceDialog");
-  if(!state.token||!d.open||!hrRegisterRows_.length)return;
+  if(!state.token||!d.open||!hrRegisterRows_.length||d.querySelector("[data-service-export]").disabled)return;
   const safe=value=>{const s=String(value??"");return csvEscape(/^[\s]*[=+@\-\t\r]/.test(s)&&!/^-\d+$/.test(s)?"'"+s:s)};
   const rows=[["Service register — "+hrRegisterMode_],["Reference date",isoToday()],["Basis",d.querySelector("[data-service-status]").textContent],["Sl No.",...hrRegisterHeaders_],...hrRegisterRows_.map((row,i)=>[i+1,...row.cells])];
   downloadBlob(new Blob(["\ufeff"+rows.map(row=>row.map(safe).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),"HR-"+hrRegisterMode_+"-"+isoToday()+".csv");
@@ -4491,12 +4503,10 @@ function hrAlertAccept_(ticket,payload){
   const previous=hrAlertSources_[key];if(previous&&previous.sequence>ticket.sequence)return;
   let pendingKey="";
   if(key==="employee"){
-    const columns=Array.isArray(payload.columns)?payload.columns.map(String):CORE_COLUMNS;
-    const labelMap=payload.columnLabels||{};
-    const normalize=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
-    pendingKey=columns.find(field=>normalize(field).includes("pending work")||normalize(labelMap[field]).includes("pending work"))||"";
+    pendingKey=pendingWorkColumnKey();
   }
   hrAlertSources_[key]={items,sequence:ticket.sequence,at:Date.now(),pendingKey};
+  if(key!=="employee"&&refs.reportDialog?.open&&refs.reportType.value==="admin-attention")hrReportInvalidate_();
   hrAlertRender_();
   if(!hrAlertTimer_)hrAlertTimer_=setInterval(()=>{if(!document.hidden)hrAlertRender_();},60000);
 }
@@ -4584,6 +4594,7 @@ function hrAdminReportReset_(){
 function hrAdminReportGenerate_(){
   const type=refs.reportType.value,spec=hrAdminReportSpec_(type);
   if(!spec||!state.token||refs.dashboardView.hidden)return;
+  if(type==="admin-completed"&&hrHistoryEnabled_()&&!hrPermanentHistoryLoaded_){hrReportInvalidate_();showToast("Open Pending Work Centre and refresh permanent history before generating the completed-work report.",true);return;}
   if(type==="admin-vacancy"&&(!hrSanctionEnabled_()||!hrSanctionLoaded_)){hrReportInvalidate_();showToast("Enable the optional module and load Strength register first.",true);return;}
   const loaded=Boolean(state.attentionEmployeeLoadedAt),employees=loaded?state.employees:[],today=hrProfileDate_(hrRetirementToday_());
   let rows=[],basis=loaded?"Employee directory loaded "+new Date(state.attentionEmployeeLoadedAt).toLocaleString("en-IN")+".":"Employee directory unavailable; refresh before using this statement.";
@@ -4619,8 +4630,9 @@ function hrAdminReportGenerate_(){
   state.reportRows=rows;
   state.reportColumns=reportColumns(type,today);
   state.reportTitle=spec.title;
-  state.reportCriteria="Reference date: "+formatDate(isoToday())+". "+basis;
+  state.reportCriteria="Reference date: "+formatDate(hrRetirementToday_())+". "+basis;
   state.reportType=type;
+  hrReportGeneratedSignature_=hrReportSignature_();
   renderReport();
   updateReportHeaderFooterDisplay();
 }
@@ -4766,7 +4778,7 @@ function hrReportInvalidate_(){
 function hrReportCriteriaInit_(){
   const ids=["reportReferenceDate","reportAgeMin","reportAgeMax","reportFromDate","reportToDate","reportValue","reportTextValue","hrAdminReportSearch"];
   for(const id of ids){
-    const el=document.getElementById(id);if(el)el.addEventListener("input",hrReportInvalidate_);
+    const el=document.getElementById(id);if(el){el.addEventListener("input",hrReportInvalidate_);if(id!=="hrAdminReportSearch")el.addEventListener("change",hrReportInvalidate_);}
   }
 }
 document.addEventListener("DOMContentLoaded",hrReportCriteriaInit_);
@@ -4816,11 +4828,16 @@ async function hrPermanentHistoryLoad_(){
   const d=document.getElementById("hrWorkDialog");if(!d?.open||!hrHistoryEnabled_()||hrPermanentHistoryBusy_)return;
   const token=state.token,generation=++hrPermanentHistoryGeneration_,button=d.querySelector("[data-work-refresh]");
   hrPermanentHistoryBusy_=true;button.disabled=true;
+  hrPermanentHistoryLoaded_=false;hrPermanentHistory_=[];hrPermanentHistoryTruncated_=false;
+  if(refs.reportDialog?.open&&refs.reportType.value==="admin-completed")hrReportInvalidate_();
+  hrWorkRender_();
   try{
     const response=await apiRequest("getWorkArchive",{});
     if(token!==state.token||generation!==hrPermanentHistoryGeneration_)return;
     if(!Array.isArray(response.records))throw Error("Invalid permanent archive response.");
+    if(!hrHistoryEnabled_())return;
     hrPermanentHistory_=response.records;hrPermanentHistoryLoaded_=true;hrPermanentHistoryTruncated_=Boolean(response.truncated);
+    if(refs.reportDialog?.open&&refs.reportType.value==="admin-completed")hrReportInvalidate_();
     hrWorkRender_();
     if(response.reviewCount)showToast(response.reviewCount+" archive operation(s) require administrator review. No records were removed by this refresh.",true);
   }catch(error){if(token===state.token)showToast("Permanent history could not be refreshed: "+friendlyError(error),true);}
@@ -4829,9 +4846,10 @@ async function hrPermanentHistoryLoad_(){
 async function hrPermanentComplete_(row){
   if(!hrHistoryEnabled_()||hrPermanentHistoryBusy_||state.inlineEditCode||refs.employeeDialog.open)return showToast("Finish the active edit or archive operation first.",true);
   if(!confirm("Complete this work item and permanently retain its original text in the archive?\n\n"+row.subject))return;
-  const token=state.token,operationId=hrSecureRequestId_(),d=document.getElementById("hrWorkDialog");
+  const token=state.token,d=document.getElementById("hrWorkDialog");
   hrPermanentHistoryBusy_=true;
   try{
+    const operationId=hrSecureRequestId_();
     const response=await apiRequest("completeWorkArchive",{code:row.code,key:row.key,source:row.source,index:row.index,operationId});
     if(token!==state.token)return;
     if(!response.completed)throw Error("Completion was not confirmed. Refresh records before retrying.");
@@ -4878,9 +4896,10 @@ async function hrSanctionSet_(){
 async function hrSanctionLoad_(){
   if(!hrSanctionEnabled_()||hrSanctionBusy_)return;
   const token=state.token,generation=++hrSanctionGeneration_;hrSanctionBusy_=true;
-  try{const r=await apiRequest("getSanctionedStrength",{});if(token===state.token&&generation===hrSanctionGeneration_){hrSanctionAccept_(r);hrRegisterRender_();}}
+  hrSanctionRecords_.clear();hrSanctionLoaded_=false;hrReportInvalidate_();hrRegisterRender_();
+  try{const r=await apiRequest("getSanctionedStrength",{});if(token===state.token&&generation===hrSanctionGeneration_&&hrSanctionEnabled_()){hrSanctionAccept_(r);hrRegisterRender_();}}
   catch(error){if(token===state.token){if(error.code==="MODULE_DISABLED"){state.sanctionedModuleEnabled=false;hrSanctionRecords_.clear();hrSanctionLoaded_=false;hrSanctionVisibility_();}showToast(friendlyError(error),true);hrRegisterRender_();}}
-  finally{if(token===state.token&&generation===hrSanctionGeneration_)hrSanctionBusy_=false;}
+  finally{if(token===state.token&&generation===hrSanctionGeneration_){hrSanctionBusy_=false;hrRegisterRender_();}}
 }
 function hrSanctionEdit_(row){
   if(!hrSanctionEnabled_()||!hrSanctionLoaded_||hrSanctionBusy_)return;
@@ -4937,7 +4956,8 @@ async function hrReviewSet_(kind){
 }
 async function hrReviewLoad_(kind){
   if(!hrReviewEnabled_(kind)||hrReviewBusy_)return;const token=state.token,generation=++hrReviewGeneration_;hrReviewBusy_=true;
-  try{const r=await apiRequest("getPersonnelReviewRecords",{kind});if(token===state.token&&generation===hrReviewGeneration_){if(!Array.isArray(r.records))throw Error("Invalid register response.");hrReviewRecords_[kind]=r.records;}}
+  hrReviewRecords_[kind]=null;hrRegisterRender_();
+  try{const r=await apiRequest("getPersonnelReviewRecords",{kind});if(token===state.token&&generation===hrReviewGeneration_&&hrReviewEnabled_(kind)){if(!Array.isArray(r.records))throw Error("Invalid register response.");hrReviewRecords_[kind]=r.records;}}
   catch(e){if(token===state.token){if(e.code==="MODULE_DISABLED"){hrReviewSettings_[kind]=false;hrReviewRecords_[kind]=null;hrReviewVisibility_();}showToast(friendlyError(e),true);}}
   finally{if(token===state.token&&generation===hrReviewGeneration_){hrReviewBusy_=false;hrRegisterRender_();}}
 }
