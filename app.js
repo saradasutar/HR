@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.8.1",
+    FRONTEND_VERSION: "1.8.2",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -532,6 +532,8 @@ function applyEmployeePayload(e, t = {}) {
   if (!Array.isArray(e && e.employees) || e.employees.some(row => !row || typeof row !== "object" || Array.isArray(row))) throw Object.assign(new Error("The backend response did not contain an employee list."), {
     code: "INVALID_RESPONSE"
   });
+  state.verifiedBackupAvailable = e.verifiedBackupAvailable === true;
+  hrBackupCentreVisibility_();
   state.customRegistersAvailable = e.customRegistersAvailable === true;
   hrCustomVisibility_();
   state.personnelReviewAvailable = e.personnelReviewAvailable === true;
@@ -3708,8 +3710,9 @@ function exportFilteredCsv() {
     type: "text/csv;charset=utf-8"
   }), `ADG_HR_Employees_${isoToday()}.csv`), showToast(`Exported ${state.filtered.length} employee record(s).`)
 }
-async function createBackup() {
+async function createBackup(legacy) {
   if (state.role !== "admin" || !state.token || refs.dashboardView.hidden || refs.backupButton.disabled) return;
+  if(legacy!==true&&hrBackupCentreAvailable_()){hrBackupCentreOpen_();return;}
   const token = state.token;
   refs.backupButton.disabled = true;
   showLoading("Creating a Drive backup…");
@@ -4692,6 +4695,7 @@ function hrIntegrityBuild_(employees,today){
   return rows.sort((a,b)=>Number(b.severity==="Duplicate")-Number(a.severity==="Duplicate")||a.name.localeCompare(b.name)||a.issue.localeCompare(b.issue));
 }
 function hrHealthReset_(){
+  hrBackupCentreReset_();
   hrRetirementViewDay_="";state.attentionEmployeeLoadedAt=0;
   hrPermanentHistoryReset_();
   hrDirectoryLoadSequence_++;
@@ -5194,3 +5198,63 @@ document.addEventListener("DOMContentLoaded",()=>{
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)hrRetirementRefresh_();});
   window.addEventListener("focus",hrRetirementRefresh_);
 });
+
+
+/* Verified full-workbook snapshots; recovery opens only an independently checked copy. */
+let hrBackupCentreRows_=[],hrBackupCentreChecks_=new Map(),hrBackupCentreBusy_=false,hrBackupCentreGeneration_=0,hrBackupCentreMeta_=null;
+function hrBackupCentreAvailable_(){return Boolean(state.token&&state.role==="admin"&&state.verifiedBackupAvailable&&!refs.dashboardView.hidden);}
+function hrBackupCentreVisibility_(){if(refs.backupButton)refs.backupButton.textContent=hrBackupCentreAvailable_()?"Backup & recovery":"Create backup";}
+function hrBackupCentreReset_(){
+  hrBackupCentreGeneration_++;hrBackupCentreRows_=[];hrBackupCentreChecks_.clear();hrBackupCentreMeta_=null;hrBackupCentreBusy_=false;state.verifiedBackupAvailable=false;
+  const d=document.getElementById("hrBackupCentreDialog");if(d){if(d.open)d.close();d.querySelector("[data-backup-list]").textContent="";d.querySelector("[data-backup-status]").textContent="";d.querySelector("[data-backup-coverage]").textContent="";}
+  hrBackupCentreVisibility_();
+}
+function hrBackupCentreRender_(){
+  const d=document.getElementById("hrBackupCentreDialog");if(!d?.open||!hrBackupCentreAvailable_())return;
+  const meta=hrBackupCentreMeta_;
+  d.querySelector("[data-backup-coverage]").textContent=(meta?.externalFileRegister?"A separately linked File Register is not included. Back it up separately. ":"")+"Includes every existing tab in the main HR workbook, including inactive modules. Selected non-secret configuration settings are captured in a separate manifest. No account passwords, tokens or Script Properties secrets are exported. Maximum 250,000 used cells; latest 30 snapshots indexed. Older files remain in Drive.";
+  const target=d.querySelector("[data-backup-list]");
+  target.innerHTML=hrBackupCentreRows_.length?hrBackupCentreRows_.map((r,i)=>{
+    const check=hrBackupCentreChecks_.get(r.id);
+    const result=r.error?r.error:check?(check.verified?"Reverified "+check.checkedAt+" IST":"Verification failed — do not use"):"Recorded as verified at creation; recheck before recovery.";
+    const details=r.sheets?.map(sh=>'<li>'+escapeHtml(sh.name)+' — '+Number(sh.rows||0)+' rows × '+Number(sh.columns||0)+' columns'+(sh.hidden?" (hidden)":"")+'</li>').join("")||"";
+    return '<article class="hr-custom-item"><div><strong>'+escapeHtml(r.name||"Backup")+'</strong><small>'+escapeHtml([r.createdAt?r.createdAt+" IST":"",r.createdBy,r.sheetCount!=null?r.sheetCount+" tabs":""].filter(Boolean).join(" · "))+'</small><p>'+escapeHtml(result)+'</p>'+(details?'<details><summary>Included sheets</summary><ul>'+details+'</ul></details>':"")+'</div><div class="hr-custom-actions">'+(!r.error?'<button type="button" data-backup-verify="'+i+'">Verify now</button>':"")+(check?.verified&&hrTrustedBackupUrl_(check.fileUrl)?'<button type="button" data-backup-open="'+i+'">Open verified copy</button>':"")+'</div></article>';
+  }).join(""):'<p>No verified snapshots are indexed yet.</p>';
+  d.querySelectorAll("[data-backup-create],[data-backup-refresh],[data-backup-legacy],[data-backup-verify],[data-backup-open]").forEach(b=>b.disabled=hrBackupCentreBusy_);
+}
+async function hrBackupCentreRequest_(action,data,accept){
+  const d=document.getElementById("hrBackupCentreDialog");if(!d?.open||!hrBackupCentreAvailable_()||hrBackupCentreBusy_)return;
+  const token=state.token,generation=++hrBackupCentreGeneration_;hrBackupCentreBusy_=true;
+  d.querySelector("[data-backup-status]").textContent=action==="createVerifiedBackup"?"Creating and verifying full snapshot…":"Checking backup records…";hrBackupCentreRender_();
+  try{const result=await apiRequest(action,data);if(token===state.token&&generation===hrBackupCentreGeneration_&&d.open)accept(result);}
+  catch(error){if(token===state.token&&generation===hrBackupCentreGeneration_&&d.open){d.querySelector("[data-backup-status]").textContent="Operation not confirmed: "+friendlyError(error);showToast("Backup operation not confirmed. Refresh the list before retrying.",true);}}
+  finally{if(token===state.token&&generation===hrBackupCentreGeneration_){hrBackupCentreBusy_=false;hrBackupCentreRender_();}}
+}
+function hrBackupCentreLoad_(){return hrBackupCentreRequest_("getVerifiedBackups",{},r=>{if(!Array.isArray(r.records))throw Error("Invalid backup list.");hrBackupCentreRows_=r.records;hrBackupCentreMeta_=r;hrBackupCentreChecks_.clear();document.querySelector("[data-backup-status]").textContent=r.records.length+" indexed snapshot(s). Reverify before opening a recovery copy.";});}
+function hrBackupCentreOpen_(){
+  const d=document.getElementById("hrBackupCentreDialog");if(!d||!hrBackupCentreAvailable_()||hrBackupCentreBusy_)return;
+  if(!d.open)d.showModal();hrBackupCentreLoad_();
+}
+function hrBackupCentreInit_(){
+  const d=document.getElementById("hrBackupCentreDialog");if(!d)return;
+  d.querySelector("[data-backup-refresh]").addEventListener("click",hrBackupCentreLoad_);
+  d.querySelector("[data-backup-create]").addEventListener("click",()=>{
+    if(!hrBackupCentreAvailable_()||hrBackupCentreBusy_||!confirm("Create a private full snapshot of the main HR spreadsheet in Google Drive? No live data will be changed."))return;
+    hrBackupCentreRequest_("createVerifiedBackup",{},r=>{
+      if(!r.verified||!r.record?.id)throw Error("Backup verification not confirmed.");
+      hrBackupCentreRows_=[r.record,...hrBackupCentreRows_.filter(x=>x.id!==r.record.id)].slice(0,30);
+      state.hrBackupAcknowledgedAt=Date.now();d.querySelector("[data-backup-status]").textContent="Full snapshot created; sheet contents and formulas verified.";
+      showToast("Verified full workbook snapshot created.");
+    });
+  });
+  d.querySelector("[data-backup-legacy]").addEventListener("click",()=>{if(!hrBackupCentreBusy_&&hrBackupCentreAvailable_()){d.close();createBackup(true);}});
+  d.addEventListener("click",event=>{
+    if(!hrBackupCentreAvailable_()||hrBackupCentreBusy_)return;
+    const verify=event.target.closest("[data-backup-verify]"),open=event.target.closest("[data-backup-open]");
+    if(verify){const row=hrBackupCentreRows_[Number(verify.dataset.backupVerify)];if(!row?.id)return;hrBackupCentreChecks_.delete(row.id);hrBackupCentreRequest_("verifyBackupSnapshot",{id:row.id},r=>{hrBackupCentreChecks_.set(row.id,r);d.querySelector("[data-backup-status]").textContent=r.verified?"Snapshot verification passed. You may open the backup copy.":"Snapshot content differs from its manifest. Do not use this copy for recovery.";});}
+    if(open){const row=hrBackupCentreRows_[Number(open.dataset.backupOpen)],result=row&&hrBackupCentreChecks_.get(row.id);if(result?.verified&&hrTrustedBackupUrl_(result.fileUrl)&&confirm("Open the verified backup workbook for inspection? This does not restore or replace the live HR spreadsheet. Do not edit the verified snapshot."))window.open(result.fileUrl,"_blank","noopener,noreferrer");}
+  });
+  d.addEventListener("close",()=>{hrBackupCentreGeneration_++;hrBackupCentreBusy_=false;hrBackupCentreRows_=[];hrBackupCentreChecks_.clear();hrBackupCentreMeta_=null;d.querySelector("[data-backup-list]").textContent="";d.querySelector("[data-backup-status]").textContent="";d.querySelector("[data-backup-coverage]").textContent="";});
+  hrBackupCentreVisibility_();
+}
+document.addEventListener("DOMContentLoaded",hrBackupCentreInit_);
