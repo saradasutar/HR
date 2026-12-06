@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.8.0",
+    FRONTEND_VERSION: "1.8.1",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -541,6 +541,7 @@ function applyEmployeePayload(e, t = {}) {
   state.sanctionedModuleEnabled = e.sanctionedModuleEnabled === true;
   if(!hrSanctionEnabled_())hrSanctionRecords_.clear();
   hrSanctionVisibility_();
+  hrRetirementViewDay_=hrRetirementToday_();
   state.attentionEmployeeLoadedAt = Date.now(), state.employees = e.employees, state.columns = Array.isArray(e.columns) && e.columns.length ? e.columns.map(String) : CORE_COLUMNS.slice(), state.customColumns = Array.isArray(e.customColumns) ? e.customColumns.filter(e => e && e.key).map(e => ({
     key: String(e.key),
     label: String(e.label || e.key)
@@ -553,7 +554,7 @@ function applyEmployeePayload(e, t = {}) {
 
 function rebuildEmployeeSearchIndex() {
   state.employeeSearchIndex = new WeakMap, state.employees.forEach(e => {
-    const t = state.columns.map(t => e[t] || "").concat(strengthStatus(e), sensitivityStatus(e)).join(" ").toLocaleLowerCase();
+    const t = state.columns.map(t => t==="Strength Status"?strengthStatus(e):e[t] || "").concat(strengthStatus(e), sensitivityStatus(e)).join(" ").toLocaleLowerCase();
     state.employeeSearchIndex.set(e, t)
   })
 }
@@ -1779,7 +1780,7 @@ function renderTable() {
         let t = "Sl No." === e ? String(o) : null == r[e] ? "" : String(r[e]),
           s = ["DoB", "DoR", "DoJ Govt", "DoJ in Current Office", "Relieving Date"].includes(e) ? formatDate(t) : t,
           i = highlight(s, state.search);
-        "Grp" === e && t && (i = `<span class="badge group">${escapeHtml(t)}</span>`), "Cat" === e && t && (i = `<span class="badge category">${escapeHtml(t)}</span>`), "Strength Status" === e && (s = strengthStatus(r), i = `<span class="badge strength ${strengthClass(s)}">${escapeHtml(s)}</span>`), "Post Sensitivity" === e && (s = sensitivityStatus(r), i = `<span class="badge sensitivity ${sensitivityClass(s)}">${escapeHtml(s)}</span>`);
+        "Grp" === e && t && (i = `<span class="badge group">${escapeHtml(t)}</span>`), "Cat" === e && t && (i = `<span class="badge category">${escapeHtml(t)}</span>`), "Strength Status" === e && (s = strengthStatus(r), i = `<span class="badge strength ${strengthClass(s)}"${hrAutoRetired_(r)?' title="Automatically retired after recorded DoR; saved status unchanged"':""}>${escapeHtml(s)}${hrAutoRetired_(r)?' <small class="hr-auto-retired-label">Auto</small>':""}</span>`), "Post Sensitivity" === e && (s = sensitivityStatus(r), i = `<span class="badge sensitivity ${sensitivityClass(s)}">${escapeHtml(s)}</span>`);
         const n = [];
         ["REMARK ADMN", "Present/Permanent Address"].includes(e) && n.push("remarks-cell"), isLongDashboardTextColumn(e) && n.push("long-text-dashboard-column");
         const l = columnVisualClass(e);
@@ -1839,7 +1840,7 @@ function renderInlineCell(e, t, r) {
   const i = ["DoB", "DoR", "Relieving Date", "DoJ Govt", "DoJ in Current Office"].includes(t) ? "date" : "Email" === t ? "email" : "Mob" === t ? "tel" : "text",
     n = "date" === i ? toIsoDate(s) : s,
     a = ["Employee Name", "Employee Code"].includes(t) ? " required" : "",
-    l = "Relieving Date" === t && isPresentStrengthStatus(strengthStatus(e)) ? " disabled" : "",
+    l = "Relieving Date" === t && isPresentStrengthStatus(hrRecordedStrength_(e)) ? " disabled" : "",
     d = inlineMaxLength(t),
     c = [];
   return ["REMARK ADMN", "Present/Permanent Address"].includes(t) && c.push("remarks-cell"), isLongDashboardTextColumn(t) && c.push("long-text-dashboard-column"), o && c.push(o), isLongDashboardTextColumn(t) ? `<td class="${c.join(" ")}" data-column-key="${escapeAttribute(t)}"><textarea class="inline-edit-input inline-long-text" data-inline-field="${escapeAttribute(t)}" rows="2" aria-label="${escapeAttribute(detailLabel(t))}"${a}${d?` maxlength="${d}"`:""}>${escapeHtml(n)}</textarea></td>` : `<td class="${c.join(" ")}" data-column-key="${escapeAttribute(t)}"><input class="inline-edit-input" type="${i}" data-inline-field="${escapeAttribute(t)}" value="${escapeAttribute(n)}" aria-label="${escapeAttribute(detailLabel(t))}"${a}${l}${d?` maxlength="${d}"`:""}></td>`
@@ -3373,7 +3374,7 @@ function hrProfileSummary_(employee, pendingCount) {
 }
 
 function hrProfileSection_(key, title, fields, employee, extra = "") {
-  return '<section class="detail-section hr-profile-section" data-hr-profile-section="' + escapeAttribute(key) + '"><h3>' + escapeHtml(title) + '</h3>' + (fields.length ? '<dl>' + fields.map(field => detailRow(field, employee[field])).join("") + '</dl>' : "") + extra + '</section>';
+  return '<section class="detail-section hr-profile-section" data-hr-profile-section="' + escapeAttribute(key) + '"><h3>' + escapeHtml(title) + '</h3>' + (fields.length ? '<dl>' + fields.map(field => detailRow(field, field==="Strength Status"?strengthStatus(employee):employee[field])).join("") + '</dl>' : "") + extra + '</section>';
 }
 
 function openEmployeeDetails(e) {
@@ -3386,6 +3387,7 @@ function openEmployeeDetails(e) {
   refs.detailsEmployeeSubtitle.textContent = r + " · " + s;
   refs.detailsStrengthStatus.className = "badge strength " + strengthClass(o);
   refs.detailsStrengthStatus.textContent = o;
+  refs.detailsStrengthStatus.title=hrAutoRetired_(e)?"Automatic retirement display based on recorded DoR; saved status: "+hrRecordedStrength_(e):"";
   refs.detailsPostSensitivity.className = "badge sensitivity " + sensitivityClass(i);
   refs.detailsPostSensitivity.textContent = "Post: " + i;
 
@@ -3409,6 +3411,7 @@ function openEmployeeDetails(e) {
   const tabs = [{key:"all",title:"All details"}].concat(groups.map(({key,title})=>({key,title:key==="identity"?"Identity":key==="service"?"Service":key==="personal"?"Personal & contact":key==="admin"?"Administration":key==="work"?"Work history":title})));
   const summary = hrProfileSummary_(e, pending === null ? null : pending.length);
   refs.employeeDetailsContent.innerHTML =
+    (hrAutoRetired_(e)?'<p class="hr-retirement-note">Automatic retirement status · Recorded DoR has passed. Original status and relieving date remain unchanged in the employee record.</p>':"") +
     '<div class="hr-profile-summary" aria-label="Service snapshot">' + summary.map(([label,value,note,tone])=>'<div class="hr-profile-metric '+tone+'"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(value)+'</strong><small>'+escapeHtml(note)+'</small></div>').join("") + '</div>' +
     '<nav class="hr-profile-tabs" aria-label="Employee profile sections">' + tabs.map(({key,title})=>'<button type="button" data-hr-profile-tab="'+escapeAttribute(key)+'" aria-pressed="'+String(key==="all")+'">'+escapeHtml(title)+'</button>').join("") + '</nav>' +
     groups.map(group=>hrProfileSection_(group.key,group.title,group.fields,e,group.extra)).join("") + milestoneMarkup;
@@ -3700,7 +3703,7 @@ function findDuplicateEmployeeCode(e) {
 }
 
 function exportFilteredCsv() {
-  const e = [state.columns.map(e => columnLabel(e))].concat(state.filtered.map(e => state.columns.map(t => e[t] || ""))).map(e => e.map(csvEscape).join(",")).join("\r\n");
+  const e = [state.columns.map(e => columnLabel(e))].concat(state.filtered.map(e => state.columns.map(t => t==="Strength Status"?strengthStatus(e):e[t] || ""))).map(e => e.map(csvEscape).join(",")).join("\r\n");
   downloadBlob(new Blob(["\ufeff" + e], {
     type: "text/csv;charset=utf-8"
   }), `ADG_HR_Employees_${isoToday()}.csv`), showToast(`Exported ${state.filtered.length} employee record(s).`)
@@ -3907,9 +3910,23 @@ function calculateGovernmentRetirement(e) {
   return toIsoLocal(1 === t.getDate() ? new Date(r, s, 0) : new Date(r, s + 1, 0))
 }
 
-function strengthStatus(e) {
-  return String(e && e["Strength Status"] || "").trim() || "Not set"
+function hrRecordedStrength_(employee) {
+  return String(employee && employee["Strength Status"] || "").trim() || "Not set";
 }
+function hrRetirementToday_() {
+  const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const get=type=>parts.find(p=>p.type===type).value;
+  return get("year")+"-"+get("month")+"-"+get("day");
+}
+function strengthStatus(employee,referenceDate) {
+  const recorded=hrRecordedStrength_(employee);
+  if(!isPresentStrengthStatus(recorded))return recorded;
+  const retirement=hrProfileDate_(employee.DoR);
+  const today=referenceDate instanceof Date?toIsoLocal(referenceDate):referenceDate||hrRetirementToday_();
+  if(retirement&&toIsoLocal(retirement)<today)return recorded==="Present Oth Off"?"Retired Oth Off":"Retired";
+  return recorded;
+}
+function hrAutoRetired_(employee){return hrRecordedStrength_(employee)!==strengthStatus(employee);}
 
 function isPresentStrengthStatus(e) {
   return ["Present", "Present Oth Off"].includes(String(e || "").trim())
@@ -4034,7 +4051,8 @@ function hrAttentionBuild_(employees, notes, diary, pendingKey, today) {
   const add=(category,title,detail,days,source,code="",due="",priority="U")=>rows.push({category,title:String(title||"Untitled"),detail:String(detail||""),days,source,code,due,priority});
   for(const employee of employees) {
     const name=employee["Employee Name"]||"Employee name not recorded", code=String(employee["Employee Code"]||"");
-    const status=strengthStatus(employee), present=isPresentStrengthStatus(status);
+    const status=strengthStatus(employee,today), present=isPresentStrengthStatus(status);
+    if(isPresentStrengthStatus(hrRecordedStrength_(employee))&&!present)add("verify",name,"Retirement date passed; shown as "+status+". Confirm the saved status and actual relieving date when appropriate.",null,"employee",code,toIsoDate(employee.DoR));
     if(present) {
       const days=hrAttentionDays_(employee.DoR,today);
       if(days!==null && days<=365) add(days<0?"verify":"retirement",name,days<0?"Recorded retirement date passed; verify strength status":employee.Designation||"Retirement planning",days,"employee",code,toIsoDate(employee.DoR));
@@ -4145,8 +4163,8 @@ function hrRegisterReset_(){
 }
 function hrRegisterBuild_(mode,employees,today,fields=[],horizon=365){
   const rows=[];
-  const present=employees.filter(e=>isPresentStrengthStatus(strengthStatus(e)));
-  const identity=e=>[String(e["Employee Name"]||"Not recorded"),String(e["Employee Code"]||""),String(e.Designation||"Not recorded"),strengthStatus(e)];
+  const present=employees.filter(e=>isPresentStrengthStatus(strengthStatus(e,today)));
+  const identity=e=>[String(e["Employee Name"]||"Not recorded"),String(e["Employee Code"]||""),String(e.Designation||"Not recorded"),strengthStatus(e,today)];
   const row=(e,cells)=>({cells,code:String(e["Employee Code"]||"")});
   if(mode==="strength"){
     const groups=new Map();
@@ -4154,7 +4172,7 @@ function hrRegisterBuild_(mode,employees,today,fields=[],horizon=365){
       const group=String(e.Grp||"Not recorded").trim()||"Not recorded",designation=String(e.Designation||"Not recorded").trim()||"Not recorded";
       const key=hrSanctionKey_(group,designation);
       if(!groups.has(key))groups.set(key,{group,designation,local:0,other:0,exited:0,unknown:0});
-      const g=groups.get(key),status=strengthStatus(e);
+      const g=groups.get(key),status=strengthStatus(e,today);
       if(status==="Present")g.local++;
       else if(status==="Present Oth Off")g.other++;
       else if(["Relieved","Transferred","Retired","Relieved Oth Off","Transferred Oth Off","Retired Oth Off"].includes(status))g.exited++;
@@ -4655,7 +4673,7 @@ function hrIntegrityBuild_(employees,today){
     else {const key=code.toLowerCase();seen.set(key,(seen.get(key)||[]).concat({code,name}));}
     if(!String(employee["Employee Name"]||"").trim())add("Review",code,name,"Employee name missing");
     if(!String(employee.Designation||"").trim())add("Review",code,name,"Designation missing");
-    const status=strengthStatus(employee);
+    const status=hrRecordedStrength_(employee);
     if(status==="Not set"||!STRENGTH_STATUSES.includes(status))add("Review",code,name,"Strength status missing or unrecognised");
     const fields=[["Birth",employee.DoB],["Government joining",employee["DoJ Govt"]],["Office joining",employee["DoJ in Current Office"]||employee["DoJ in ADG"]],["Retirement",employee.DoR],["Relieving",employee["Relieving Date"]]];
     const dates=fields.map(([label,value])=>{const d=hrProfileDate_(value);if(String(value||"").trim()&&!d)add("Review",code,name,label+" date invalid");return d;});
@@ -4674,6 +4692,7 @@ function hrIntegrityBuild_(employees,today){
   return rows.sort((a,b)=>Number(b.severity==="Duplicate")-Number(a.severity==="Duplicate")||a.name.localeCompare(b.name)||a.issue.localeCompare(b.issue));
 }
 function hrHealthReset_(){
+  hrRetirementViewDay_="";state.attentionEmployeeLoadedAt=0;
   hrPermanentHistoryReset_();
   hrDirectoryLoadSequence_++;
   if(refs.loadingOverlay)refs.loadingOverlay.hidden=true;
@@ -4724,7 +4743,7 @@ let hrDirectoryLoadSequence_=0;
 let hrReportGeneratedSignature_="";
 function hrReportSignature_(){
   const ids=["reportType","reportReferenceDate","reportAgeMin","reportAgeMax","reportFromDate","reportToDate","reportValue","reportTextValue","hrAdminReportSearch"];
-  return JSON.stringify([state.attentionEmployeeLoadedAt,ids.map(id=>document.getElementById(id)?.value||""),state.reportPrintColumns]);
+  return JSON.stringify([hrRetirementToday_(),state.attentionEmployeeLoadedAt,ids.map(id=>document.getElementById(id)?.value||""),state.reportPrintColumns]);
 }
 function hrReportIsCurrent_(){
   return Boolean(hrReportGeneratedSignature_)&&hrReportGeneratedSignature_===hrReportSignature_();
@@ -5157,3 +5176,21 @@ function hrCustomInit_(){
   hrCustomVisibility_();
 }
 document.addEventListener("DOMContentLoaded",hrCustomInit_);
+
+
+/* Refresh effective retirement status at the IST date rollover without writing to Sheets. */
+let hrRetirementViewDay_="";
+function hrRetirementRefresh_(){
+  if(!state.token||!refs.dashboardView||refs.dashboardView.hidden||!state.attentionEmployeeLoadedAt)return;
+  const today=hrRetirementToday_();
+  if(hrRetirementViewDay_===today)return;
+  if(state.inlineEditCode||refs.employeeDialog?.open||refs.inlineWorkDialog?.open)return;
+  hrRetirementViewDay_=today;
+  rebuildEmployeeSearchIndex();applyFilters();hrReportInvalidate_();hrAlertRender_();hrRegisterRender_();hrWorkRender_();
+  if(refs.employeeDetailsDialog?.open){const employee=findEmployee(state.detailEmployeeCode);if(employee)openEmployeeDetails(employee);}
+}
+document.addEventListener("DOMContentLoaded",()=>{
+  window.setInterval(hrRetirementRefresh_,30000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)hrRetirementRefresh_();});
+  window.addEventListener("focus",hrRetirementRefresh_);
+});
