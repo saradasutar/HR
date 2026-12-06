@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261206-optional-strength-1" as="script">
+  <link rel="preload" href="app.js?v=20261206-optional-personnel-1" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -394,6 +394,13 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
 [data-sanction-tools][hidden],[data-sanction-form][hidden],[data-service-clear-sanction][hidden]{display:none!important}
 @media(max-width:550px){.hr-sanction-form{grid-template-columns:1fr}}
 }</style>
+<style id="hr-review-v1">@media screen{
+.hr-review-setting{display:grid;gap:8px;padding:12px;border:1px solid #c8d8de;border-radius:8px;margin-top:10px}
+.hr-review-setting label{display:flex;gap:8px;align-items:center}
+.hr-review-setting small,.hr-review-setting [role=status]{font-size:12px;color:#426270}
+.hr-sanction-form select{min-width:0;width:100%;min-height:34px}
+[data-review-tools][hidden],[data-review-form][hidden],[data-service-mode][hidden]{display:none!important}
+}</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -444,7 +451,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v1.7.7</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v1.7.8</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -513,7 +520,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
             <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v1.7.7</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v1.7.8</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -744,8 +751,8 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <button type="button" data-service-mode="retirement" aria-pressed="true">Retirement</button>
           <button type="button" data-service-mode="strength" aria-pressed="false">Working strength</button>
           <button type="button" data-service-mode="sensitive" aria-pressed="false">Post sensitivity</button>
-          <button type="button" data-service-mode="macp" aria-pressed="false">MACP records</button>
-          <button type="button" data-service-mode="apar" aria-pressed="false">APAR records</button>
+          <button type="button" data-service-mode="macp" aria-pressed="false" hidden disabled>MACP records</button>
+          <button type="button" data-service-mode="apar" aria-pressed="false" hidden disabled>APAR records</button>
           <button type="button" data-service-mode="movement" aria-pressed="false">Posting &amp; relieving</button>
           <button type="button" data-service-fr56>FR 56(j) register ↗</button>
         </nav>
@@ -768,6 +775,21 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <label>Effective date<input name="effective" type="date" required></label>
           <label class="hr-sanction-wide">Sanction order / reference<input name="reference" maxlength="500" required></label>
           <div class="hr-sanction-wide"><button type="button" class="soft-btn" data-sanction-cancel>Cancel</button> <button type="submit" class="primary-btn">Save revision</button></div>
+        </form>
+        <div data-review-tools class="hr-sanction-tools" hidden>
+          <label>Review status <select data-review-filter><option value="all">All recorded cases</option><option value="open">Open cases</option><option value="past">Past recorded target</option><option value="closed">Closed / not applicable</option></select></label>
+          <button type="button" class="soft-btn" data-review-refresh>Refresh</button>
+          <button type="button" class="primary-btn" data-review-add>Add case</button>
+        </div>
+        <form data-review-form class="hr-sanction-form" hidden>
+          <h3>Record personnel monitoring case</h3>
+          <label>Employee<select name="code" required></select></label>
+          <label><span data-review-period-label>Stage / reporting year</span><input name="period" maxlength="9" required></label>
+          <label>Recorded status<select name="status" required></select></label>
+          <label>Recorded target date (optional)<input type="date" name="target"></label>
+          <label class="hr-sanction-wide">Order / reference<input name="reference" maxlength="500"></label>
+          <label class="hr-sanction-wide">Remarks<input name="remarks" maxlength="1000"></label>
+          <div class="hr-sanction-wide"><button type="button" class="soft-btn" data-review-cancel>Cancel</button> <button type="submit" class="primary-btn">Save revision</button></div>
         </form>
         <div data-service-fields class="hr-service-fields" hidden></div>
         <p data-service-summary class="hr-service-summary" aria-live="polite"></p>
@@ -1209,6 +1231,20 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
           <span data-sanction-setting-status role="status">Requires unified backend v1.6.10.</span>
           <button type="button" class="soft-btn" disabled>Apply module setting</button>
         </section>
+        <section class="hr-sanction-setting hr-review-setting" data-review-setting="macp">
+          <strong>Optional MACP monitoring</strong>
+          <label><input type="checkbox" disabled> Enable MACP monitoring</label>
+          <small>Records stages, review status, manually entered target dates and references. Does not calculate eligibility.</small>
+          <span role="status">Requires backend v1.6.11.</span>
+          <button type="button" class="soft-btn" disabled>Apply MACP setting</button>
+        </section>
+        <section class="hr-sanction-setting hr-review-setting" data-review-setting="apar">
+          <strong>Optional APAR monitoring</strong>
+          <label><input type="checkbox" disabled> Enable APAR monitoring</label>
+          <small>Records reporting-year progress only. No APAR grading or appraisal content is required.</small>
+          <span role="status">Requires backend v1.6.11.</span>
+          <button type="button" class="soft-btn" disabled>Apply APAR setting</button>
+        </section>
         <label class="security-timeout-field"><span>File Register Google Sheet link</span><input id="fileRegisterSpreadsheetUrl" type="url" placeholder="Paste Google Sheet link; leave blank to use HR spreadsheet"><small>The Apps Script owner must have Editor access. A tab named File Register is created automatically.</small></label>
       </div>
       <p id="securitySettingsError" class="form-error security-settings-error" role="alert"></p>
@@ -1256,7 +1292,7 @@ body.printing-report #reportDialog #reportCriteria{white-space:normal!important;
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="app.js?v=20261206-optional-strength-1"></script>
+  <script src="app.js?v=20261206-optional-personnel-1"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
