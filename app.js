@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "1.9.1",
+    FRONTEND_VERSION: "2.0.0",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -4283,9 +4283,10 @@ function hrRegisterFields_(){
 }
 function hrRegisterCsv_(){
   const d=document.getElementById("hrServiceDialog");
-  if(!state.token||!d.open||!hrRegisterRows_.length||d.querySelector("[data-service-export]").disabled)return;
+  if(!state.token||refs.dashboardView.hidden||!d.open||!hrRegisterRows_.length||d.querySelector("[data-service-export]").disabled)return;
+  if(hrRegisterMode_==="posting-history"&&(!hrPostingEnabled_()||!hrPostingLoaded_||hrPostingBusy_))return;
   const safe=value=>{const s=String(value??"");return csvEscape(/^[\s]*[=+@\-\t\r]/.test(s)&&!/^-\d+$/.test(s)?"'"+s:s)};
-  const rows=[["Service register — "+hrRegisterMode_],["Reference date",isoToday()],["Basis",d.querySelector("[data-service-status]").textContent],["Sl No.",...hrRegisterHeaders_],...hrRegisterRows_.map((row,i)=>[i+1,...row.cells])];
+  const rows=[["Service register — "+hrRegisterMode_],["Reference date",hrRetirementToday_()],["Basis",d.querySelector("[data-service-status]").textContent],["Sl No.",...hrRegisterHeaders_],...hrRegisterRows_.map((row,i)=>[i+1,...row.cells])];
   downloadBlob(new Blob(["\ufeff"+rows.map(row=>row.map(safe).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),"HR-"+hrRegisterMode_+"-"+isoToday()+".csv");
 }
 function hrRegisterInit_(){
@@ -4315,8 +4316,8 @@ function hrRegisterInit_(){
   d.addEventListener("click",event=>{
     if(!state.token||refs.dashboardView.hidden)return;
     const mode=event.target.closest("[data-service-mode]");
-    if(mode){if(mode.dataset.serviceMode==="posting-history"&&!hrPostingEnabled_())return;if(["macp","apar"].includes(mode.dataset.serviceMode)&&!hrReviewEnabled_(mode.dataset.serviceMode))return;hrRegisterMode_=mode.dataset.serviceMode;d.querySelector("[data-service-search]").value="";d.querySelector("[data-sanction-form]").hidden=true;d.querySelector("[data-review-form]").hidden=true;hrRegisterFields_();hrRegisterRender_();if(hrRegisterMode_==="strength"&&hrSanctionEnabled_())hrSanctionLoad_();if(hrReviewEnabled_(hrRegisterMode_))hrReviewLoad_(hrRegisterMode_);if(hrRegisterMode_==="posting-history")hrPostingLoad_();return;}
-    if(event.target.closest("[data-service-fr56]")){const button=document.getElementById("fr56Open");if(button&&!button.hidden&&!button.disabled){d.close();button.click();}return;}
+    if(mode){if(hrPostingBusy_||hrSanctionBusy_||hrReviewBusy_)return;if(mode.dataset.serviceMode==="posting-history"&&!hrPostingEnabled_())return;if(["macp","apar"].includes(mode.dataset.serviceMode)&&!hrReviewEnabled_(mode.dataset.serviceMode))return;hrRegisterMode_=mode.dataset.serviceMode;d.querySelector("[data-service-search]").value="";d.querySelector("[data-sanction-form]").hidden=true;d.querySelector("[data-review-form]").hidden=true;hrRegisterFields_();hrRegisterRender_();if(hrRegisterMode_==="strength"&&hrSanctionEnabled_())hrSanctionLoad_();if(hrReviewEnabled_(hrRegisterMode_))hrReviewLoad_(hrRegisterMode_);if(hrRegisterMode_==="posting-history")hrPostingLoad_();return;}
+    if(event.target.closest("[data-service-fr56]")){if(hrPostingBusy_||hrSanctionBusy_||hrReviewBusy_)return;const button=document.getElementById("fr56Open");if(button&&!button.hidden&&!button.disabled){d.close();button.click();}return;}
     if(event.target.closest("[data-service-clear-sanction]")){hrRegisterSanction_.clear();hrRegisterRender_();return;}
     const open=event.target.closest("[data-service-open]");if(!open)return;
     const row=hrRegisterRows_[Number(open.dataset.serviceOpen)];
@@ -4700,6 +4701,7 @@ function hrIntegrityBuild_(employees,today){
   return rows.sort((a,b)=>Number(b.severity==="Duplicate")-Number(a.severity==="Duplicate")||a.name.localeCompare(b.name)||a.issue.localeCompare(b.issue));
 }
 function hrHealthReset_(){
+  document.querySelectorAll("dialog[data-audit-busy]").forEach(d=>hrAuditDialogBusy_(d,false));
   hrReminderAvailable_=false;hrReminderApply_(false);hrReminderClear_();
   hrMobileReset_();
   hrGlobalSearchReset_();
@@ -4758,7 +4760,7 @@ let hrDirectoryLoadSequence_=0;
 let hrReportGeneratedSignature_="";
 function hrReportSignature_(){
   const ids=["reportType","reportReferenceDate","reportAgeMin","reportAgeMax","reportFromDate","reportToDate","reportValue","reportTextValue","hrAdminReportSearch"];
-  return JSON.stringify([hrRetirementToday_(),state.attentionEmployeeLoadedAt,ids.map(id=>document.getElementById(id)?.value||""),state.reportPrintColumns]);
+  return JSON.stringify([hrRetirementToday_(),state.attentionEmployeeLoadedAt,ids.map(id=>document.getElementById(id)?.value||""),state.reportPrintColumns,refs.reportType.value==="filtered"?[currentFilterCriteria(),state.filtered.map(e=>String(e["Employee Code"]||""))]:null]);
 }
 function hrReportIsCurrent_(){
   return Boolean(hrReportGeneratedSignature_)&&hrReportGeneratedSignature_===hrReportSignature_();
@@ -5044,7 +5046,7 @@ function hrReportXlsx_(){
 }
 function hrServiceXlsx_(){
   const d=document.getElementById("hrServiceDialog"),kind=hrRegisterMode_;
-  if(!state.token||!d?.open||refs.dashboardView.hidden)return;
+  if(!state.token||!d?.open||refs.dashboardView.hidden||d.querySelector("[data-service-xlsx]").disabled)return;
   if(kind==="posting-history"&&(!hrPostingEnabled_()||!hrPostingLoaded_||hrPostingBusy_))return;
   if(["macp","apar"].includes(kind)&&(!hrReviewEnabled_(kind)||!Array.isArray(hrReviewRecords_[kind])))return;
   if(kind==="strength"&&hrSanctionEnabled_()&&!hrSanctionLoaded_){showToast("Load the sanctioned register first.",true);return;}
@@ -5089,13 +5091,13 @@ function hrCustomHome_(){
   hrCustomStatus_(hrCustomDefinitions_.length+" configured registers · "+hrCustomDefinitions_.filter(r=>r.active).length+" active.");
 }
 async function hrCustomRequest_(action,data,accept){
-  if(!hrCustomAvailable_()||hrCustomBusy_)return;
-  const token=state.token,generation=++hrCustomGeneration_,d=hrCustomDialog_();hrCustomBusy_=true;
+  if(!hrCustomAvailable_()||hrCustomBusy_||!hrCustomDialog_()?.open)return;
+  const token=state.token,generation=++hrCustomGeneration_,d=hrCustomDialog_();hrCustomBusy_=true;hrAuditDialogBusy_(d,true);
   d.querySelectorAll("button[type=submit]").forEach(b=>b.disabled=true);
   hrCustomStatus_("Processing…");
   try{const r=await apiRequest(action,data);if(token===state.token&&generation===hrCustomGeneration_&&d.open&&hrCustomAvailable_())accept(r);}
   catch(error){if(token===state.token&&generation===hrCustomGeneration_&&d.open){hrCustomStatus_("Operation not confirmed. "+friendlyError(error));showToast(friendlyError(error),true);}}
-  finally{if(token===state.token&&generation===hrCustomGeneration_){hrCustomBusy_=false;d.querySelectorAll("button[type=submit]").forEach(b=>b.disabled=false);}}
+  finally{if(token===state.token){hrAuditDialogBusy_(d,false);if(generation===hrCustomGeneration_){hrCustomBusy_=false;d.querySelectorAll("button[type=submit]").forEach(b=>b.disabled=false);}}}
 }
 function hrCustomRefresh_(){return hrCustomRequest_("getCustomRegisters",{},r=>{hrCustomAcceptDefs_(r);hrCustomHome_();});}
 function hrCustomFieldBuilder_(label="",type="text",required=false,options=""){
@@ -5164,7 +5166,7 @@ function hrCustomHistory_(record){
   });
 }
 function hrCustomExport_(){
-  const def=hrCustomCurrent_;if(!hrCustomAvailable_()||!def?.active||!hrCustomLoaded_||!hrCustomDialog_().open)return;
+  const def=hrCustomCurrent_;if(!hrCustomAvailable_()||hrCustomBusy_||!def?.active||!hrCustomLoaded_||!hrCustomDialog_().open)return;
   const headers=["Sl No.",...def.fields.map(f=>f.label),"Status","Updated at IST","Updated by"];
   const rows=hrCustomVisibleRows_.map((r,i)=>[i+1,...def.fields.map(f=>r.values?.[f.key]??""),r.status,r.updatedAt,r.updatedBy]);
   hrXlsxDownload_({headers,rows,numericColumns:[0,...def.fields.flatMap((f,i)=>f.type==="number"?[i+1]:[])],title:def.name,basis:"Current saved revisions of active configurable register. Archived records retained.",filters:hrCustomDialog_().querySelector("[data-custom-search]").value+" · "+hrCustomDialog_().querySelector("[data-custom-filter]").value,filename:"HR_Register_"+def.name.replace(/[^a-z0-9]+/gi,"_").slice(0,80)});
@@ -5210,7 +5212,7 @@ function hrRetirementRefresh_(){
   if(hrRetirementViewDay_===today)return;
   if(state.inlineEditCode||refs.employeeDialog?.open||refs.inlineWorkDialog?.open)return;
   hrRetirementViewDay_=today;
-  rebuildEmployeeSearchIndex();applyFilters();hrReportInvalidate_();hrAlertRender_();hrRegisterRender_();hrWorkRender_();
+  rebuildEmployeeSearchIndex();applyFilters();hrReportInvalidate_();hrAlertRender_();hrRegisterRender_();hrWorkRender_();hrReminderRender_();
   if(refs.employeeDetailsDialog?.open){const employee=findEmployee(state.detailEmployeeCode);if(employee)openEmployeeDetails(employee);}
 }
 document.addEventListener("DOMContentLoaded",()=>{
@@ -5244,11 +5246,11 @@ function hrBackupCentreRender_(){
 }
 async function hrBackupCentreRequest_(action,data,accept){
   const d=document.getElementById("hrBackupCentreDialog");if(!d?.open||!hrBackupCentreAvailable_()||hrBackupCentreBusy_)return;
-  const token=state.token,generation=++hrBackupCentreGeneration_;hrBackupCentreBusy_=true;
+  const token=state.token,generation=++hrBackupCentreGeneration_;hrBackupCentreBusy_=true;hrAuditDialogBusy_(d,true);
   d.querySelector("[data-backup-status]").textContent=action==="createVerifiedBackup"?"Creating and verifying full snapshot…":"Checking backup records…";hrBackupCentreRender_();
   try{const result=await apiRequest(action,data);if(token===state.token&&generation===hrBackupCentreGeneration_&&d.open)accept(result);}
   catch(error){if(token===state.token&&generation===hrBackupCentreGeneration_&&d.open){d.querySelector("[data-backup-status]").textContent="Operation not confirmed: "+friendlyError(error);showToast("Backup operation not confirmed. Refresh the list before retrying.",true);}}
-  finally{if(token===state.token&&generation===hrBackupCentreGeneration_){hrBackupCentreBusy_=false;hrBackupCentreRender_();}}
+  finally{if(token===state.token){hrAuditDialogBusy_(d,false);if(generation===hrBackupCentreGeneration_){hrBackupCentreBusy_=false;hrBackupCentreRender_();}}}
 }
 function hrBackupCentreLoad_(){return hrBackupCentreRequest_("getVerifiedBackups",{},r=>{if(!Array.isArray(r.records))throw Error("Invalid backup list.");hrBackupCentreRows_=r.records;hrBackupCentreMeta_=r;hrBackupCentreChecks_.clear();document.querySelector("[data-backup-status]").textContent=r.records.length+" indexed snapshot(s). Reverify before opening a recovery copy.";});}
 function hrBackupCentreOpen_(){
@@ -5335,8 +5337,8 @@ function hrAdminControls_(){
   stateLabel("[data-admin-archive]",Boolean(state.workArchiveEnabled),true);
   stateLabel("[data-admin-backup]",Boolean(state.verifiedBackupAvailable),true);
   stateLabel("[data-admin-custom]",Boolean(state.customRegistersAvailable),true);
-  const supported=[Boolean(state.sanctionedModuleAvailable),Boolean(state.personnelReviewAvailable),Boolean(state.personnelReviewAvailable),hrPostingAvailable_];
-  const enabled=[hrSanctionEnabled_(),hrReviewEnabled_("macp"),hrReviewEnabled_("apar"),hrPostingEnabled_()];
+  const supported=[Boolean(state.sanctionedModuleAvailable),Boolean(state.personnelReviewAvailable),Boolean(state.personnelReviewAvailable),hrPostingAvailable_,hrReminderAvailable_];
+  const enabled=[hrSanctionEnabled_(),hrReviewEnabled_("macp"),hrReviewEnabled_("apar"),hrPostingEnabled_(),hrReminderEnabled_()];
   d.querySelector("[data-admin-summary]").textContent=enabled.filter(Boolean).length+" of "+supported.filter(Boolean).length+" supported optional monitoring modules enabled";
   const status=d.querySelector("[data-admin-load-status]");
   status.textContent=hrAdminBusy_?"Reading or saving server settings…":hrAdminFailures_.length?"Some settings could not be confirmed: "+hrAdminFailures_.join(", ")+". Refresh settings to retry.":"Backend "+(state.backendVersion||"not reported")+" · Settings apply to this HR installation.";
@@ -5563,11 +5565,11 @@ function hrPostingRender_(d){
 }
 async function hrPostingRequest_(action,data,accept,clear=false){
   const d=document.getElementById("hrServiceDialog");if(!hrPostingEnabled_()||!d.open||hrPostingBusy_)return;
-  const token=state.token,generation=++hrPostingGeneration_;hrPostingBusy_=true;
+  const token=state.token,generation=++hrPostingGeneration_;hrPostingBusy_=true;hrAuditDialogBusy_(d,true);
   if(clear){hrPostingLoaded_=false;hrPostingRows_=[];}hrRegisterRender_();
   try{const response=await apiRequest(action,data);if(token===state.token&&generation===hrPostingGeneration_&&hrPostingEnabled_()&&d.open)accept(response);}
-  catch(error){if(token===state.token&&generation===hrPostingGeneration_){if(error.code==="MODULE_DISABLED")hrPostingApply_(false);showToast("Posting operation not confirmed. Refresh before retrying. "+friendlyError(error),true);}}
-  finally{if(token===state.token&&generation===hrPostingGeneration_){hrPostingBusy_=false;hrRegisterRender_();}}
+  catch(error){if(token===state.token&&generation===hrPostingGeneration_){if(error.code==="MODULE_DISABLED")hrPostingApply_(false);else{hrPostingLoaded_=false;hrPostingRows_=[];d.querySelector("[data-posting-history]").textContent="";}showToast("Posting operation not confirmed. Refresh before retrying. "+friendlyError(error),true);}}
+  finally{if(token===state.token){hrAuditDialogBusy_(d,false);if(generation===hrPostingGeneration_){hrPostingBusy_=false;hrRegisterRender_();}}}
 }
 function hrPostingAccept_(response){if(!Array.isArray(response.records))throw Error("Invalid posting response.");hrPostingRows_=response.records;hrPostingLoaded_=true;}
 function hrPostingLoad_(){const d=document.getElementById("hrServiceDialog");d.querySelector("[data-posting-history]").textContent="";return hrPostingRequest_("getPostingRecords",{},hrPostingAccept_,true);}
@@ -5593,7 +5595,7 @@ function hrPostingInit_(){
   f.elements.code.addEventListener("change",()=>{const e=findEmployee(f.elements.code.value);if(e&&!f.dataset.revision)f.elements.designation.value=e.Designation||"";});
   f.querySelector("[data-posting-cancel]").addEventListener("click",()=>{f.hidden=true;});
   f.addEventListener("submit",e=>{
-    e.preventDefault();if(!hrPostingEnabled_()||hrPostingBusy_||!f.reportValidity())return;
+    e.preventDefault();if(!hrPostingEnabled_()||!hrPostingLoaded_||hrPostingBusy_||!f.reportValidity())return;
     const data={id:f.dataset.id,revision:f.dataset.revision,archived:f.elements.archived.checked};
     for(const key of ["code","previousOffice","office","station","designation","reference","orderDate","joined","relieved","remarks"])data[key]=f.elements[key].value.trim();
     if(data.relieved&&(!data.joined||data.relieved<data.joined)){showToast("Relieving date cannot precede joining date.",true);return;}
@@ -5621,6 +5623,7 @@ const hrGlobalCommands_=[
   ["hrWorkButton","Pending Work","tasks overdue completed history progress"],
   ["workDiaryButton","Work Diary","notes office diary journal calendar"],
   ["stickyNotesButton","Targets & Reminders","reminder target deadline sticky"],
+  ["hrAdminReminderButton","Administrative reminders","recurring scheduled employee deadline follow up"],
   ["fileRegisterButton","File Register","files correspondence subject register"],
   ["hrServiceButton","Service Registers","establishment service register"],
   ["reportsButton","Reports & Print","report statement export excel pdf print"],
@@ -5658,6 +5661,7 @@ function hrGlobalScore_(query,title,detail,keywords=""){
 }
 function hrGlobalAllowed_(target){
   if(!state.token||refs.dashboardView.hidden||!target||target.hidden||target.disabled)return false;
+  if(target.id==="hrAdminReminderButton"&&!hrReminderEnabled_())return false;
   if(target.classList.contains("admin-only")&&state.role!=="admin")return false;
   // File Register viewer permission is enforced separately by the server.
   // Do not advertise it to viewers through this additional navigation path.
@@ -5820,13 +5824,13 @@ function hrReminderRender_(){const d=document.getElementById("hrAdminReminderDia
   d.querySelector("[data-reminder-results]").innerHTML=hrReminderVisible_.length?hrReminderVisible_.map((r,i)=>'<article class="hr-admin-reminder-card"><div><strong>'+escapeHtml(r.title)+'</strong><p>'+escapeHtml([r.name,r.code,r.priority+" priority",r.repeat==="None"?"One-time":r.repeat].filter(Boolean).join(" · "))+'</p><p>Due '+escapeHtml(formatDate(r.due))+' · '+escapeHtml(hrReminderDue_(r,today))+' · '+Number(r.advance)+'-day warning</p>'+(r.details?'<p>'+escapeHtml(r.details)+'</p>':"")+(r.lastCompletedDue?'<small>Last completed occurrence: '+escapeHtml(formatDate(r.lastCompletedDue))+'</small>':"")+'</div><div class="hr-custom-actions">'+(r.status==="Open"?'<button type="button" data-reminder-edit="'+i+'">Edit</button><button type="button" data-reminder-complete="'+i+'">Complete</button><button type="button" data-reminder-archive="'+i+'">Archive</button>':"")+'<button type="button" data-reminder-revisions="'+i+'">History</button></div></article>').join(""):'<p>No matching reminders.</p>';
   d.querySelectorAll("[data-reminder-add],[data-reminder-export],[data-reminder-edit],[data-reminder-complete],[data-reminder-archive],[data-reminder-revisions]").forEach(b=>b.disabled=!hrReminderLoaded_||hrReminderBusy_);d.querySelector("[data-reminder-refresh]").disabled=hrReminderBusy_;d.querySelector("form button[type=submit]").disabled=hrReminderBusy_;
 }
-async function hrReminderRequest_(action,data,accept,clear=false){const d=document.getElementById("hrAdminReminderDialog");if(!d.open||!hrReminderEnabled_()||hrReminderBusy_)return;const token=state.token,g=++hrReminderGeneration_;hrReminderBusy_=true;if(clear){hrReminderLoaded_=false;hrReminderRows_=[];}hrReminderRender_();try{const r=await apiRequest(action,data);if(token===state.token&&g===hrReminderGeneration_&&hrReminderEnabled_()&&d.open)accept(r);}catch(error){if(token===state.token&&g===hrReminderGeneration_){if(error.code==="MODULE_DISABLED")hrReminderApply_(false);else{hrReminderLoaded_=false;hrReminderRows_=[];}showToast("Reminder operation not confirmed. Refresh before retrying. "+friendlyError(error),true);}}finally{if(token===state.token&&g===hrReminderGeneration_){hrReminderBusy_=false;hrReminderRender_();}}}
+async function hrReminderRequest_(action,data,accept,clear=false){const d=document.getElementById("hrAdminReminderDialog");if(!d.open||!hrReminderEnabled_()||hrReminderBusy_)return;const token=state.token,g=++hrReminderGeneration_;hrReminderBusy_=true;hrAuditDialogBusy_(d,true);if(clear){hrReminderLoaded_=false;hrReminderRows_=[];}hrReminderRender_();try{const r=await apiRequest(action,data);if(token===state.token&&g===hrReminderGeneration_&&hrReminderEnabled_()&&d.open)accept(r);}catch(error){if(token===state.token&&g===hrReminderGeneration_){if(error.code==="MODULE_DISABLED")hrReminderApply_(false);else{hrReminderLoaded_=false;hrReminderRows_=[];}showToast("Reminder operation not confirmed. Refresh before retrying. "+friendlyError(error),true);}}finally{if(token===state.token){hrAuditDialogBusy_(d,false);if(g===hrReminderGeneration_){hrReminderBusy_=false;hrReminderRender_();}}}}
 function hrReminderAccept_(r){if(!Array.isArray(r.records))throw Error("Invalid reminder response.");hrReminderRows_=r.records;hrReminderLoaded_=true;}
 function hrReminderLoad_(){return hrReminderRequest_("getAdminReminders",{},hrReminderAccept_,true);}
 function hrReminderEdit_(r){if(!hrReminderLoaded_||hrReminderBusy_)return;const f=document.querySelector("#hrAdminReminderDialog form");f.reset();f.dataset.id=r?.id||hrSecureRequestId_();f.dataset.revision=r?.revision||"";f.elements.code.replaceChildren(new Option("Office-wide task",""));for(const e of state.employees){if(e["Employee Code"])f.elements.code.add(new Option(e["Employee Name"]+" · "+e["Employee Code"],e["Employee Code"]));}if(r?.code&&!Array.from(f.elements.code.options).some(o=>o.value===r.code))f.elements.code.add(new Option(r.name+" · "+r.code,r.code));for(const key of ["title","details","code","due","priority","repeat","advance"])if(r)f.elements[key].value=r[key]??"";f.hidden=false;}
 function hrReminderInit_(){const d=document.getElementById("hrAdminReminderDialog"),setting=document.getElementById("hrReminderSetting"),f=d?.querySelector("form");if(!d||!setting||!f)return;
   setting.querySelector("button").addEventListener("click",()=>{const enabled=setting.querySelector("input").checked;if(!hrAdminReady_.reminders||hrAdminBusy_||!confirm((enabled?"Enable":"Disable")+" administrative reminders? Records will be retained.")){hrReminderSettings_();return;}hrAdminSave_("reminders","setAdminReminderModule",{enabled},r=>{if(typeof r?.enabled!=="boolean")throw Error("Setting not confirmed.");hrReminderApply_(r.enabled);showToast("Administrative reminder setting saved.");});});
-  document.getElementById("hrAdminReminderButton").addEventListener("click",()=>{if(!hrReminderEnabled_())return;refs.stickyNotesDialog.close();d.showModal();hrReminderLoad_();});
+  document.getElementById("hrAdminReminderButton").addEventListener("click",()=>{if(!hrReminderEnabled_()||hrReminderBusy_)return;if(refs.stickyNotesDialog.open)refs.stickyNotesDialog.close();if(!d.open)d.showModal();hrReminderLoad_();});
   d.querySelector("[data-reminder-refresh]").addEventListener("click",hrReminderLoad_);d.querySelector("[data-reminder-search]").addEventListener("input",hrReminderRender_);d.querySelector("[data-reminder-filter]").addEventListener("change",hrReminderRender_);d.querySelector("[data-reminder-add]").addEventListener("click",()=>hrReminderEdit_(null));d.querySelector("[data-reminder-cancel]").addEventListener("click",()=>f.hidden=true);
   f.addEventListener("submit",e=>{e.preventDefault();if(!hrReminderEnabled_()||!hrReminderLoaded_||hrReminderBusy_||!f.reportValidity())return;const data={id:f.dataset.id,revision:f.dataset.revision,operation:"save"};for(const k of ["title","details","code","due","priority","repeat","advance"])data[k]=f.elements[k].value;hrReminderRequest_("saveAdminReminder",data,r=>{hrReminderAccept_(r);f.hidden=true;showToast("Reminder saved.");});});
   d.addEventListener("click",e=>{if(!hrReminderEnabled_()||!hrReminderLoaded_||hrReminderBusy_)return;const b=e.target.closest("[data-reminder-edit],[data-reminder-complete],[data-reminder-archive],[data-reminder-revisions]");if(!b)return;const action=["edit","complete","archive","revisions"].find(k=>b.hasAttribute("data-reminder-"+k)),r=hrReminderVisible_[Number(b.getAttribute("data-reminder-"+action))];if(!r)return;if(action==="edit")return hrReminderEdit_(r);if(action==="revisions")return hrReminderRequest_("getAdminReminderHistory",{id:r.id},result=>{if(!Array.isArray(result.records))throw Error("Invalid history.");d.querySelector("[data-reminder-history]").innerHTML="<h3>Revision history"+(result.truncated?" (latest 100)":"")+"</h3>"+result.records.map(v=>"<p>"+escapeHtml([v.updatedAt,v.updatedBy,v.title,v.due,v.status,v.lastCompletedDue?"Completed occurrence "+v.lastCompletedDue:""].filter(Boolean).join(" · "))+"</p>").join("");});if(confirm(action==="complete"?(r.repeat==="None"?"Complete this reminder?":"Complete this occurrence and advance to the next scheduled date?"):"Archive this reminder? History is retained."))hrReminderRequest_("saveAdminReminder",{id:r.id,revision:r.revision,operation:action},hrReminderAccept_);});
@@ -5834,3 +5838,20 @@ function hrReminderInit_(){const d=document.getElementById("hrAdminReminderDialo
   d.addEventListener("close",hrReminderClear_);
 }
 document.addEventListener("DOMContentLoaded",hrReminderInit_);
+
+
+/* Prevent close/reopen races during writes; logout still closes dialogs directly. */
+function hrAuditDialogBusy_(dialog,busy){
+  if(!dialog)return;
+  if(busy)dialog.dataset.auditBusy="true";else delete dialog.dataset.auditBusy;
+  dialog.querySelectorAll('[data-close-dialog="'+dialog.id+'"]').forEach(b=>{b.disabled=Boolean(busy);});
+}
+function hrAuditInit_(){
+  for(const id of ["hrBackupCentreDialog","hrCustomDialog","hrServiceDialog","hrAdminReminderDialog"]){
+    const d=document.getElementById(id);if(!d)continue;
+    d.addEventListener("cancel",e=>{if(d.dataset.auditBusy==="true")e.preventDefault();});
+    d.addEventListener("close",()=>hrAuditDialogBusy_(d,false));
+    d.addEventListener("click",e=>{if(d.dataset.auditBusy==="true"&&e.target.closest("[data-close-dialog]")){e.preventDefault();e.stopImmediatePropagation();}},true);
+  }
+}
+document.addEventListener("DOMContentLoaded",hrAuditInit_);
