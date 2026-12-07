@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261207-v210-office-notice" as="script">
+  <link rel="preload" href="app.js?v=20261207-v210-compact-pause" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -717,7 +717,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
 @media print{#hrNoticeDialog,#administrationDialog{display:none!important}}
 </style>
 <style>
-#hrNoticeboard .hr-notice-row [data-notice-pause]{min-height:24px;padding:2px 7px;margin:2px 3px;border-radius:4px;min-width:54px}
+#hrNoticeboard .hr-notice-row [data-notice-pause]{min-height:24px;padding:0;margin:2px 3px;border-radius:4px;min-width:27px;width:27px;font-size:14px;line-height:1;font-family:system-ui,sans-serif}
 #hrNoticeboard .hr-notice-row.is-paused .hr-notice-track{animation-play-state:paused}
 #hrNoticeboard .hr-notice-row.is-paused .hr-notice-viewport{overflow-x:auto}
 #hrNoticeboard [data-notice-link]{cursor:pointer;text-decoration:underline;text-underline-offset:2px}
@@ -731,7 +731,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
 #dashboardView .topbar-heading strong{letter-spacing:.005em}
 #dashboardView .hr-management-nav .sidebar-nav-item{border-radius:7px}
 #dashboardView .hr-management-nav .sidebar-nav-item:focus-visible{outline:2px solid #0d9488}
-@media(max-width:600px){#hrNoticeboard .hr-notice-row [data-notice-pause]{min-height:32px;font-size:11px}#hrNoticeDialog .hr-notice-schedule input{font-size:16px}}
+@media(max-width:600px){#hrNoticeboard .hr-notice-row [data-notice-pause]{min-height:34px;width:34px;min-width:34px;font-size:15px}#hrNoticeDialog .hr-notice-schedule input{font-size:16px}}
 </style>
 </head>
 <body>
@@ -1817,8 +1817,8 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261207-v210-office-notice"></script>
-  <script src="app.js?v=20261207-v210-office-notice"></script>
+  <script src="hr-xlsx.js?v=20261207-v210-compact-pause"></script>
+  <script src="app.js?v=20261207-v210-compact-pause"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {

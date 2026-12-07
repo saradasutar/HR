@@ -5956,7 +5956,7 @@ function hrNoticeRender_(availableRows){
     }
   }
   for(const row of target.querySelectorAll("[data-notice-line]")){
-    const index=Number(row.dataset.noticeLine),paused=hrNoticePaused_[index],pause=row.querySelector("[data-notice-pause]");row.classList.toggle("is-paused",paused);pause.textContent=paused?"Resume":"Pause";pause.setAttribute("aria-label",(paused?"Resume":"Pause")+" line "+(index+1));pause.setAttribute("aria-pressed",String(paused));
+    const index=Number(row.dataset.noticeLine),paused=hrNoticePaused_[index],pause=row.querySelector("[data-notice-pause]");row.classList.toggle("is-paused",paused);pause.textContent=paused?"▶":"Ⅱ";pause.title=(paused?"Resume":"Pause")+" line "+(index+1);pause.setAttribute("aria-label",(paused?"Resume":"Pause")+" line "+(index+1));pause.setAttribute("aria-pressed",String(paused));
   }
 }
 function hrNoticeOpen_(){

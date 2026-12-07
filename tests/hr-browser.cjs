@@ -181,7 +181,8 @@ async function run(browser,port,role,viewport){
   await notice.locator('button[type="submit"]').click();
   await page.locator("#hrNoticeboard").getByText(/Synthetic notice one.*Synthetic notice two/).first().waitFor();
   const pause1=page.locator("[data-notice-pause=\"0\"]"),pause2=page.locator("[data-notice-pause=\"1\"]");
-  await pause1.click();assert.equal(await pause1.getAttribute("aria-pressed"),"true");assert.equal(await pause2.getAttribute("aria-pressed"),"false");
+  assert.equal(await pause1.textContent(),"Ⅱ");assert.equal(await pause2.textContent(),"Ⅱ");
+  await pause1.click();assert.equal(await pause1.getAttribute("aria-pressed"),"true");assert.equal(await pause1.textContent(),"▶");assert.equal(await pause2.textContent(),"Ⅱ");assert.equal(await pause2.getAttribute("aria-pressed"),"false");
   await pause2.click();assert.equal(await pause1.getAttribute("aria-pressed"),"true");assert.equal(await pause2.getAttribute("aria-pressed"),"true");
   await pause1.click();assert.equal(await pause1.getAttribute("aria-pressed"),"false");assert.equal(await pause2.getAttribute("aria-pressed"),"true");await pause2.click();
   await launch("hrNoticeSettingsButton");
