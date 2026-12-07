@@ -26,6 +26,7 @@ async function mock(page,port,role){
     let request;
     try{request=JSON.parse(new URLSearchParams(route.request().postData()||"").get("payload"));}catch{return route.abort();}
     if(!request||!request.requestId)return route.abort();
+    let errorCode="";
     let data=({login:{token:"synthetic-session",role,username:"synthetic",displayName:"Synthetic Tester",version:"1.6.8",sessionTimeoutMinutes:30,bootstrap:authorizedBootstrap},getEmployees:authorizedBootstrap,getVersion:{version:"1.6.8",sessionTimeoutMinutes:30},getStickyNotes:{notes:[]},getDiaryEntries:{entries:[]},getFileRecords:{records:[]},getFilterViews:{views:[]},getHRModulePermissions:{viewerFileRegister:false},getSecuritySettings:{sessionTimeoutMinutes:30},getFileRegisterSettings:{spreadsheetId:""},ping:{sessionTimeoutMinutes:30},logout:{}})[request.action]||{};
     if(role==="admin"){
       const input=request.data||{};
@@ -38,7 +39,7 @@ async function mock(page,port,role){
       if(request.action==="getPostingModule")data={enabled:postingEnabled};
       if(request.action==="setPostingModule"){postingEnabled=input.enabled;authorizedBootstrap.postingModuleEnabled=postingEnabled;data={enabled:postingEnabled};}
       if(request.action==="getPostingRecords")data={records:postings};
-      if(request.action==="savePostingRecord"){const saved={...input,name:"Synthetic Employee",revision:"revision-"+(postingRevisions.length+1),updatedAt:"2026-12-06 16:00:00",updatedBy:"synthetic"};postingRevisions.unshift(saved);postings=[saved,...postings.filter(r=>r.id!==saved.id)];data={records:postings};}
+      if(request.action==="savePostingRecord"){if(input.reference==="Synthetic rejected order"){await new Promise(resolve=>setTimeout(resolve,500));errorCode="REVISION_CONFLICT";}else{const saved={...input,name:"Synthetic Employee",revision:"revision-"+(postingRevisions.length+1),updatedAt:"2026-12-06 16:00:00",updatedBy:"synthetic"};postingRevisions.unshift(saved);postings=[saved,...postings.filter(r=>r.id!==saved.id)];data={records:postings};}}
       if(request.action==="getPostingHistory")data={records:postingRevisions.filter(r=>r.id===input.id)};
       if(request.action==="getWorkspaceLayout")data={layout};
       if(request.action==="saveWorkspaceLayout"){layout={...input,revision:"saved-layout"};authorizedBootstrap.workspaceLayout=layout;data={saved:true,layout};}
@@ -59,7 +60,7 @@ async function mock(page,port,role){
       if(request.action==="saveCustomRegisterRecord"){const saved={id:"synthetic-record",revision:"r1",status:input.status,values:input.values,updatedAt:"2026-12-06 16:00:00",updatedBy:"synthetic"};records=[saved];data={definition:definitions[0],records};}
       if(request.action==="getCustomRegisterHistory")data={records};
     }
-    const message=JSON.stringify({channel:"ADG_HR_API_V1",requestId:request.requestId,ok:true,data}).replace(/</g,"\\u003c");
+    const message=JSON.stringify({channel:"ADG_HR_API_V1",requestId:request.requestId,ok:!errorCode,data,code:errorCode,message:errorCode?"Synthetic unconfirmed write":""}).replace(/</g,"\\u003c");
     await route.fulfill({status:200,contentType:"text/html",body:"<!doctype html><script>window.top.postMessage("+message+",'http://127.0.0.1:"+port+"');</script>"});
   });
   return writes;
@@ -257,6 +258,7 @@ async function run(browser,port,role,viewport){
     assert.equal(await admin.locator("#hrReminderSetting input").isChecked(),false);
     await admin.locator("#hrReminderSetting input").check();page.once("dialog",d=>d.accept());await admin.locator("#hrReminderSetting button").click();
     await page.waitForFunction(()=>document.querySelector("#hrReminderSetting [role=status]").textContent==="Enabled"&&!document.querySelector("[data-admin-refresh]").disabled);
+    assert.equal(await admin.locator("[data-admin-summary]").textContent(),"4 of 5 supported optional monitoring modules enabled");
     await close(page,"administrationDialog");
     await launch("stickyNotesButton");await visible(page,"#stickyNotesDialog");
     await page.locator("#hrAdminReminderButton").click();await visible(page,"#hrAdminReminderDialog");
@@ -294,6 +296,16 @@ async function run(browser,port,role,viewport){
     await service.locator("[data-posting-revisions]").click();
     await service.locator("[data-posting-history]").getByText("Revision history",{exact:true}).waitFor();
     assert.equal(await service.locator(".hr-posting-revision").count(),2);
+    await service.locator("[data-posting-edit]").click();
+    await service.locator('[data-posting-form] [name="reference"]').fill("Synthetic rejected order");
+    await service.locator('[data-posting-form] button[type=submit]').click();
+    assert.equal(await service.locator("[data-close-dialog=hrServiceDialog]").first().isDisabled(),true);
+    await page.keyboard.press("Escape");assert.equal(await service.isVisible(),true);
+    await service.getByText(/Register not loaded; use Refresh/).waitFor();
+    assert.equal(await service.locator("[data-service-xlsx]").isDisabled(),true);
+    assert.equal(await service.locator("[data-service-export]").isDisabled(),true);
+    await service.locator("[data-posting-refresh]").click();
+    await service.locator("[data-service-results]").getByText("Relieved",{exact:true}).waitFor();
     await close(page,"hrServiceDialog");
   }
   await page.locator("#logoutButton").click();await visible(page,"#loginView");
