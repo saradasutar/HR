@@ -163,7 +163,7 @@ async function run(browser,port,role,viewport){
     if(viewport.width<900){
       const shortcut=page.locator('.hr-mobile-shortcuts [data-hr-shortcut="'+id+'"]');
       if(await shortcut.count()){await shortcut.click();return;}
-      if(!await page.locator("#"+id).isVisible())await page.locator("#sidebarToggle").click();
+      if(!await page.locator("#dashboardSidebar").evaluate(el=>el.classList.contains("mobile-open")))await page.locator("#sidebarToggle").click();
     }
     const target=page.locator("#"+id);
     if(await target.evaluate(el=>Boolean(el.closest("#hrSecondaryNav:not([open])"))))await page.locator("#hrSecondaryNav > summary").click();
@@ -179,9 +179,10 @@ async function run(browser,port,role,viewport){
   await notice.locator("[data-notice-preview]").getByText(/Synthetic notice one.*Synthetic notice two/).waitFor();
   await notice.locator('button[type="submit"]').click();
   await page.locator("#hrNoticeboard").getByText(/Synthetic notice one.*Synthetic notice two/).first().waitFor();
-  await page.locator("[data-notice-pause]").click();
-  assert.equal(await page.locator("[data-notice-pause]").getAttribute("aria-pressed"),"true");
-  await page.locator("[data-notice-pause]").click();
+  const pause1=page.locator("[data-notice-pause=\"0\"]"),pause2=page.locator("[data-notice-pause=\"1\"]");
+  await pause1.click();assert.equal(await pause1.getAttribute("aria-pressed"),"true");assert.equal(await pause2.getAttribute("aria-pressed"),"false");
+  await pause2.click();assert.equal(await pause1.getAttribute("aria-pressed"),"true");assert.equal(await pause2.getAttribute("aria-pressed"),"true");
+  await pause1.click();assert.equal(await pause1.getAttribute("aria-pressed"),"false");assert.equal(await pause2.getAttribute("aria-pressed"),"true");await pause2.click();
   await launch("hrNoticeSettingsButton");
   await notice.locator("[data-notice-reset]").click();
   await notice.locator('button[type="submit"]').click();

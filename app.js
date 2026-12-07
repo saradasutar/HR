@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "2.0.2",
+    FRONTEND_VERSION: "2.1.0",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -4533,10 +4533,10 @@ function hrAlertRows_(){
   return hrAttentionBuild_(sources.employee?.items||[],sources.reminder?.items||[],sources.diary?.items||[],sources.employee?.pendingKey||"",hrProfileDate_(hrRetirementToday_()));
 }
 function hrAlertRender_(){
-  try { hrNoticeRender_(); } catch (_) { /* Optional display must not block alerts. */ }
   const box=document.getElementById("hrAlertStrip");
   if(!box||!state.token||state.token!==hrAlertSession_||!refs.dashboardView||refs.dashboardView.hidden)return;
   const rows=hrAlertRows_(),sources=hrAlertSources_,count=Object.values(sources).filter(Boolean).length;
+  try { hrNoticeRender_(rows); } catch (_) { /* Optional display must not block alerts. */ }
   box.hidden=false;
   for(const button of box.querySelectorAll("[data-alert-filter]")){
     const key=button.dataset.alertFilter,n=rows.filter(row=>hrAlertMatches_(row,key)).length;
@@ -5876,34 +5876,38 @@ document.addEventListener("DOMContentLoaded",hrAuditInit_);
 /* Two-line noticeboard. Uses the authenticated alert snapshot only.
    Manual notices/preferences are local to the signed-in account on this browser.
    No employee or task records are written to browser storage by this feature. */
-let hrNoticeOwner_="",hrNoticeConfig_=null,hrNoticePaused_=false;
+let hrNoticeOwner_="",hrNoticeConfig_=null,hrNoticePaused_=[false,false];
 function hrNoticeNormalize_(raw,admin){
   const defaults=[{source:"summary",text:"",fg:"#173e51",bg:"#eaf5f6",accent:"#17685d"},{source:admin?"subjects":"attention",text:"",fg:"#7d301d",bg:"#fff5e7",accent:"#a34b16"}];
   const allowed=["off","summary","attention","manual",...(admin?["subjects"]:[])];
+  const date=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&hrProfileDate_(v)?v:"";
   const color=(v,fallback)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
   return {enabled:raw?.enabled!==false,speed:[25,45,70].includes(raw?.speed)?raw.speed:45,lines:defaults.map((d,i)=>{
     const v=raw?.lines?.[i]||{};
-    return {source:allowed.includes(v.source)?v.source:d.source,text:typeof v.text==="string"?v.text.replace(/\r\n?/g,"\n").trim().slice(0,600):"",fg:color(v.fg,d.fg),bg:color(v.bg,d.bg),accent:color(v.accent,d.accent)};
+    return {source:allowed.includes(v.source)?v.source:d.source,text:typeof v.text==="string"?v.text.replace(/\r\n?/g,"\n").trim().slice(0,600):"",fg:color(v.fg,d.fg),bg:color(v.bg,d.bg),accent:color(v.accent,d.accent),start:date(v.start),end:date(v.end),speed:[25,45,70].includes(v.speed)?v.speed:([25,45,70].includes(raw?.speed)?raw.speed:45)};
   })};
 }
 function hrNoticeKey_(){return "hrNoticeboardV1:"+encodeURIComponent(String(state.username||"").toLowerCase())+":"+state.role;}
 function hrNoticeRead_(){
   const key=hrNoticeKey_();
   if(hrNoticeOwner_===key&&hrNoticeConfig_)return hrNoticeConfig_;
-  hrNoticeOwner_=key;hrNoticePaused_=false;
+  hrNoticeOwner_=key;hrNoticePaused_=[false,false];
   let raw=null;try{raw=JSON.parse(localStorage.getItem(key)||"null");}catch{}
   hrNoticeConfig_=hrNoticeNormalize_(raw,state.role==="admin");
   return hrNoticeConfig_;
 }
 function hrNoticeReset_(){
-  hrNoticeOwner_="";hrNoticeConfig_=null;hrNoticePaused_=false;
+  hrNoticeOwner_="";hrNoticeConfig_=null;hrNoticePaused_=[false,false];
   const b=document.getElementById("hrNoticeboard"),d=document.getElementById("hrNoticeDialog");
   if(b){b.hidden=true;b.querySelector("[data-notice-lines]").replaceChildren();}
   if(d){if(d.open)d.close();d.querySelector("[data-notice-fields]").replaceChildren();d.querySelector("[data-notice-preview]").replaceChildren();d.querySelector("[data-notice-status]").textContent="";}
 }
-function hrNoticeText_(line,rows,sources,admin){
+function hrNoticeText_(line,rows,sources,admin,today){
   if(line.source==="off")return "";
-  if(line.source==="manual")return line.text.split(/\n+/).map(v=>v.trim()).filter(Boolean).join("  •  ");
+  if(line.source==="manual"){
+    if(line.start||line.end){const day=today||hrRetirementToday_();if(line.start&&day<line.start||line.end&&day>line.end)return "";}
+    return line.text.split(/\n+/).map(v=>v.trim()).filter(Boolean).join("  •  ");
+  }
   const pending=rows.filter(r=>r.category==="pending");
   const join=items=>items.join("  •  ");
   if(line.source==="summary"){
@@ -5924,27 +5928,30 @@ function hrNoticeText_(line,rows,sources,admin){
   }
   return "";
 }
-function hrNoticeRender_(){
+function hrNoticeRender_(availableRows){
   const b=document.getElementById("hrNoticeboard");if(!b)return;
   if(!state.token||!state.username||refs.dashboardView.hidden){hrNoticeReset_();return;}
   const c=hrNoticeRead_(),admin=state.role==="admin",sources=hrAlertSession_===state.token?hrAlertSources_:{employee:null,reminder:null,diary:null};
-  const rows=hrAlertSession_===state.token?hrAlertRows_():[];
-  const items=c.enabled?c.lines.map(l=>({...l,message:hrNoticeText_(l,rows,sources,admin)})).filter(l=>l.message):[];
+  const rows=hrAlertSession_===state.token?(availableRows||hrAlertRows_()):[];
+  const items=c.enabled?c.lines.map((l,index)=>({...l,index,message:hrNoticeText_(l,rows,sources,admin)})).filter(l=>l.message):[];
   b.hidden=!items.length;
   const target=b.querySelector("[data-notice-lines]"),signature=JSON.stringify([items,c.speed]);
   if(target.dataset.signature!==signature||(!target.children.length&&items.length)){
     target.replaceChildren();target.dataset.signature=signature;
     for(const item of items){
-      const row=document.createElement("div");row.className="hr-notice-row";row.style.color=item.fg;row.style.backgroundColor=item.bg;row.style.borderInlineStartColor=item.accent;
+      const row=document.createElement("div");row.className="hr-notice-row";row.dataset.noticeLine=String(item.index);row.style.color=item.fg;row.style.backgroundColor=item.bg;row.style.borderInlineStartColor=item.accent;
       const label=document.createElement("strong");label.className="hr-notice-label";label.textContent=({summary:"Pending",subjects:"Work items",attention:"Attention",manual:"Notice"})[item.source];label.style.borderColor=item.accent;
       const viewport=document.createElement("div");viewport.className="hr-notice-viewport";viewport.tabIndex=0;viewport.setAttribute("aria-label",label.textContent+" moving text");
-      const track=document.createElement("div");track.className="hr-notice-track";track.style.animationDuration=Math.max(c.speed,Math.ceil(item.message.length/4))+"s";
+      const track=document.createElement("div");track.className="hr-notice-track";track.style.animationDuration=Math.max(item.speed,Math.ceil(item.message.length/4))+"s";
       const first=document.createElement("span");first.textContent=item.message;
-      const copy=first.cloneNode(true);copy.setAttribute("aria-hidden","true");track.append(first,copy);viewport.append(track);row.append(label,viewport);target.append(row);
+      const copy=first.cloneNode(true);copy.setAttribute("aria-hidden","true");track.append(first,copy);viewport.append(track);
+      const pause=document.createElement("button");pause.type="button";pause.dataset.noticePause=String(item.index);pause.title="Pause or resume line "+(item.index+1);row.append(label,viewport,pause);target.append(row);
+      if(["summary","subjects","attention"].includes(item.source)){label.tabIndex=0;label.setAttribute("role","button");label.title="Open "+(item.source==="attention"?"Attention Centre":"Pending Work");label.dataset.noticeLink=item.source==="attention"?"hrAttentionButton":"hrWorkButton";}
     }
   }
-  b.classList.toggle("is-paused",hrNoticePaused_);
-  const pause=b.querySelector("[data-notice-pause]");pause.textContent=hrNoticePaused_?"Resume":"Pause";pause.setAttribute("aria-pressed",String(hrNoticePaused_));
+  for(const row of target.querySelectorAll("[data-notice-line]")){
+    const index=Number(row.dataset.noticeLine),paused=hrNoticePaused_[index],pause=row.querySelector("[data-notice-pause]");row.classList.toggle("is-paused",paused);pause.textContent=paused?"Resume":"Pause";pause.setAttribute("aria-label",(paused?"Resume":"Pause")+" line "+(index+1));pause.setAttribute("aria-pressed",String(paused));
+  }
 }
 function hrNoticeOpen_(){
   if(!state.token||!state.username||refs.dashboardView.hidden)return;
@@ -5954,15 +5961,18 @@ function hrNoticeOpen_(){
 }
 function hrNoticePopulate_(c){
   const d=document.getElementById("hrNoticeDialog"),f=d.querySelector("form"),admin=state.role==="admin";
-  f.elements.enabled.checked=c.enabled;f.elements.speed.value=String(c.speed);
+  f.elements.enabled.checked=c.enabled;
   const fields=d.querySelector("[data-notice-fields]");fields.replaceChildren();
   for(const [i,line] of c.lines.entries()){
     const box=document.createElement("fieldset");box.className="hr-notice-fieldset";
-    box.innerHTML='<legend>Line '+(i+1)+'</legend><label>Display<select data-source></select></label><label data-manual-label>Manual notices · one per line<textarea data-manual maxlength="600" rows="4" placeholder="General notice only"></textarea></label><div class="hr-notice-colors"><label>Text<input type="color" data-color="fg"></label><label>Background<input type="color" data-color="bg"></label><label>Accent / highlighter<input type="color" data-color="accent"></label></div>';
+    box.innerHTML='<legend>Line '+(i+1)+'</legend><label>Display<select data-source></select></label><label data-manual-label>Manual notices · one per line<textarea data-manual maxlength="600" rows="4" placeholder="General notice only"></textarea><button type="button" data-notice-clear class="soft-btn">Clear all notices on this line</button></label><div class="hr-notice-schedule" data-notice-schedule><label>Show from<input type="date" data-notice-start></label><label>Show through<input type="date" data-notice-end></label></div><label>Line speed<select data-notice-speed><option value="25">Fast</option><option value="45">Normal</option><option value="70">Slow</option></select></label><label>Colour preset<select data-notice-preset><option value="">Custom</option><option value="teal">Teal</option><option value="amber">Amber</option><option value="red">Urgent red</option><option value="blue">Blue</option><option value="dark">Dark</option></select></label><div class="hr-notice-colors"><label>Text<input type="color" data-color="fg"></label><label>Background<input type="color" data-color="bg"></label><label>Accent / highlighter<input type="color" data-color="accent"></label></div>';
     const select=box.querySelector("[data-source]");
     for(const [v,label] of [["off","Hide this line"],["summary","Pending work summary"],...(admin?[["subjects","Pending work subjects"]]:[]),["attention","Deadline summary"],["manual","Manual notice"]])select.add(new Option(label,v));
     select.value=line.source;const manual=box.querySelector("[data-manual]");manual.value=line.text;
-    const sync=()=>{box.querySelector("[data-manual-label]").hidden=select.value!=="manual";};select.addEventListener("change",sync);sync();
+    const sync=()=>{box.querySelector("[data-manual-label]").hidden=select.value!=="manual";box.querySelector("[data-notice-schedule]").hidden=select.value!=="manual";};select.addEventListener("change",sync);sync();
+    box.querySelector("[data-notice-start]").value=line.start;box.querySelector("[data-notice-end]").value=line.end;box.querySelector("[data-notice-speed]").value=String(line.speed);
+    box.querySelector("[data-notice-clear]").addEventListener("click",()=>{if(manual.value&&confirm("Clear all manual notices on this line? Save settings to apply.")){manual.value="";hrNoticePreview_();}});
+    box.querySelector("[data-notice-preset]").addEventListener("change",e=>{const colors=({teal:["#173e51","#eaf5f6","#17685d"],amber:["#7d301d","#fff5e7","#a34b16"],red:["#8b2020","#fff0f0","#b91c1c"],blue:["#173e69","#edf5ff","#245ca0"],dark:["#ffffff","#243b53","#67e8f9"]})[e.target.value];if(colors){["fg","bg","accent"].forEach((k,i)=>box.querySelector(`[data-color="${k}"]`).value=colors[i]);hrNoticePreview_();}});
     for(const input of box.querySelectorAll("[data-color]"))input.value=line[input.dataset.color];
     fields.append(box);
   }
@@ -5971,7 +5981,7 @@ function hrNoticePopulate_(c){
 }
 function hrNoticeDraft_(){
   const d=document.getElementById("hrNoticeDialog"),f=d.querySelector("form");
-  return hrNoticeNormalize_({enabled:f.elements.enabled.checked,speed:Number(f.elements.speed.value),lines:[...d.querySelectorAll("fieldset")].map(box=>({source:box.querySelector("[data-source]").value,text:box.querySelector("[data-manual]").value,...Object.fromEntries([...box.querySelectorAll("[data-color]")].map(input=>[input.dataset.color,input.value]))}))},state.role==="admin");
+  return hrNoticeNormalize_({enabled:f.elements.enabled.checked,lines:[...d.querySelectorAll("fieldset")].map(box=>({source:box.querySelector("[data-source]").value,text:box.querySelector("[data-manual]").value,start:box.querySelector("[data-notice-start]").value,end:box.querySelector("[data-notice-end]").value,speed:Number(box.querySelector("[data-notice-speed]").value),...Object.fromEntries([...box.querySelectorAll("[data-color]")].map(input=>[input.dataset.color,input.value]))}))},state.role==="admin");
 }
 function hrNoticePreview_(){
   if(!state.token||refs.dashboardView.hidden)return;
@@ -5988,7 +5998,9 @@ function hrNoticeInit_(){
   const b=document.getElementById("hrNoticeboard"),d=document.getElementById("hrNoticeDialog"),launch=document.getElementById("hrNoticeSettingsButton");
   if(!b||!d||!launch)return;
   launch.addEventListener("click",hrNoticeOpen_);
-  b.querySelector("[data-notice-pause]").addEventListener("click",()=>{if(state.token){hrNoticePaused_=!hrNoticePaused_;hrNoticeRender_();}});
+  b.addEventListener("click",e=>{if(!state.token)return;const pause=e.target.closest("[data-notice-pause]"),link=e.target.closest("[data-notice-link]");if(pause){const i=Number(pause.dataset.noticePause);if(i===0||i===1){hrNoticePaused_[i]=!hrNoticePaused_[i];hrNoticeRender_();}}else if(link)document.getElementById(link.dataset.noticeLink)?.click();});
+  b.addEventListener("keydown",e=>{const link=e.target.closest("[data-notice-link]");if(link&&(e.key==="Enter"||e.key===" ")){e.preventDefault();link.click();}});
+  d.querySelector("[data-notice-clear-all]").addEventListener("click",()=>{if(confirm("Clear manual notices from both lines? Save settings to apply.")){d.querySelectorAll("[data-manual]").forEach(el=>el.value="");hrNoticePreview_();}});
   d.querySelector("[data-notice-close]").addEventListener("click",()=>d.close());
   d.querySelector("[data-notice-cancel]").addEventListener("click",()=>d.close());
   d.querySelector("[data-notice-reset]").addEventListener("click",()=>hrNoticePopulate_(hrNoticeNormalize_(null,state.role==="admin")));
@@ -5998,6 +6010,7 @@ function hrNoticeInit_(){
   d.querySelector("form").addEventListener("submit",e=>{
     e.preventDefault();if(!state.token||!state.username||!d.open||refs.dashboardView.hidden)return;
     const next=hrNoticeDraft_();
+    if(next.lines.some(l=>l.source==="manual"&&l.start&&l.end&&l.start>l.end)){d.querySelector("[data-notice-status]").textContent="A notice start date must not be after its expiry date.";return;}
     try{localStorage.setItem(hrNoticeKey_(),JSON.stringify(next));}catch{d.querySelector("[data-notice-status]").textContent="Browser storage unavailable; settings not saved.";return;}
     hrNoticeConfig_=next;hrNoticeOwner_=hrNoticeKey_();hrNoticeRender_();d.close();showToast("Noticeboard preferences saved on this browser.");
   });

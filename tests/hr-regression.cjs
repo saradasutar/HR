@@ -131,3 +131,10 @@ assert.ok(/<div class="hr-management-nav"[\s\S]*?id="hrNoticeSettingsButton"[\s\
 assert.ok(!html.match(/<div class="hr-header-menu-body"[\s\S]*?<\/details>/)?.[0].includes('id="hrNoticeSettingsButton"'));
 assert.ok(!html.match(/<div class="hr-header-menu-body"[\s\S]*?<\/details>/)?.[0].includes('id="administrationButton"'));
 console.log("Separate sidebar management routes, no duplicate settings and multi-notice text verified.");
+
+assert.equal(run('hrNoticeText_({source:"manual",text:"Future",start:"2026-12-08"},[],{},true,"2026-12-07")'),"");
+assert.equal(run('hrNoticeText_({source:"manual",text:"Active",start:"2026-12-07",end:"2026-12-07"},[],{},true,"2026-12-07")'),"Active");
+assert.equal(run('hrNoticeText_({source:"manual",text:"Expired",end:"2026-12-06"},[],{},true,"2026-12-07")'),"");
+assert.equal(run('hrNoticeNormalize_({lines:[{speed:25,start:"2026-02-30"},{speed:70}]},true).lines[0].start'),"");
+assert.equal(run('hrNoticeNormalize_({lines:[{speed:25},{speed:70}]},true).lines[1].speed'),70);
+console.log("Notice date boundaries, independent speeds and scheduling verified.");
