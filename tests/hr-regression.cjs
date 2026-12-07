@@ -108,3 +108,20 @@ assert.ok(run('hrGlobalScore_("TEST-001","Synthetic Employee","TEST-001 · Engin
 assert.ok(run('hrGlobalScore_("engineer synthetic","Synthetic Employee","TEST-001 · Engineer")')>0);
 assert.equal(run('hrGlobalScore_("unrelated","Employee","Register")'),-1);
 console.log("Global command search normalization, ranking and multi-word matching passed.");
+
+
+// Noticeboard preferences validate input and never authorize work subjects for viewers.
+for(const name of ["hrNoticeNormalize_","hrNoticeText_"]){
+  const match=js.match(new RegExp("^function "+name+"\\([^\\n]*\\) ?\\{[\\s\\S]*?^\\}","m"));
+  assert.ok(match,"Missing "+name);vm.runInContext(match[0],context);
+}
+assert.equal(run('hrNoticeNormalize_(null,true).lines[1].source'),"subjects");
+assert.equal(run('hrNoticeNormalize_({speed:1,lines:[{source:"subjects",fg:"url(evil)",text:"hello\\nworld"}]},false).lines[0].source'),"summary");
+assert.equal(run('hrNoticeNormalize_({lines:[{fg:"url(evil)"}]},true).lines[0].fg'),"#173e51");
+assert.equal(run('hrNoticeNormalize_({enabled:false},true).enabled'),false);
+assert.equal(run('hrNoticeText_({source:"manual",text:"Meeting at 11"},[],{},true)'),"Meeting at 11");
+assert.equal(run('hrNoticeText_({source:"subjects"},[{category:"pending",detail:"Confidential"}],{employee:{pendingKey:"Pending Work"}},false)'),"");
+assert.equal(run('hrNoticeText_({source:"summary"},[],{employee:{pendingKey:""}},true)'),"Pending Work column is not configured");
+assert.equal(run('hrNoticeText_({source:"summary"},[{category:"pending",days:-1,priority:"H"}],{employee:{pendingKey:"Pending Work"}},true)'),"Open work: 1  •  Past due: 1  •  High priority: 1  •  Due today: 0");
+for(const id of ["hrNoticeboard","hrNoticeDialog","hrNoticeSettingsButton"])assert.ok(ids.includes(id),"Missing "+id);
+console.log("Noticeboard defaults, viewer permissions, safe colors, manual text and live summary validated.");
