@@ -153,6 +153,15 @@ async function run(browser,port,role,viewport){
   assert.equal(await page.locator("#reportExportButton").isDisabled(),true);
   await close(page,"reportDialog");
   await page.keyboard.press("Control+Shift+k");assert.equal(await page.locator("#globalSearch").evaluate(e=>document.activeElement===e),true);
+  if(viewport.width>=900){
+    const layout=page.locator("#hrDirectoryLayoutChoice");
+    await layout.selectOption("fit");
+    assert.equal(await page.locator("#dashboardView").getAttribute("data-directory-fit"),"true");
+    assert.equal(await page.locator("#employeeTableWrap").evaluate(el=>getComputedStyle(el).maxHeight),"none");
+    assert.equal(await page.locator(".directory-scroll-controls").isVisible(),false);
+    await layout.selectOption("wide");assert.equal(await page.locator("#dashboardView").getAttribute("data-directory-fit"),"false");
+    await layout.selectOption("auto");
+  }
   await visible(page,"#hrAlertStrip");
   await page.waitForFunction(()=>document.querySelector('[data-alert-filter="overdue"] [data-alert-count]')?.textContent==="1");
   await page.locator('[data-alert-filter="overdue"]').click();

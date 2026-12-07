@@ -138,3 +138,13 @@ assert.equal(run('hrNoticeText_({source:"manual",text:"Expired",end:"2026-12-06"
 assert.equal(run('hrNoticeNormalize_({lines:[{speed:25,start:"2026-02-30"},{speed:70}]},true).lines[0].start'),"");
 assert.equal(run('hrNoticeNormalize_({lines:[{speed:25},{speed:70}]},true).lines[1].speed'),70);
 console.log("Notice date boundaries, independent speeds and scheduling verified.");
+
+const fitFn=js.match(/^function hrDirectoryFitDecision_\([^\n]*\)\{[\s\S]*?^\}/m);
+assert.ok(fitFn);vm.runInContext(fitFn[0],context);
+assert.equal(run('hrDirectoryFitDecision_("auto",5,1280)'),true);
+assert.equal(run('hrDirectoryFitDecision_("auto",15,1280)'),false);
+assert.equal(run('hrDirectoryFitDecision_("wide",5,1280)'),false);
+assert.equal(run('hrDirectoryFitDecision_("fit",15,1280)'),true);
+assert.equal(run('hrDirectoryFitDecision_("fit",5,390)'),false);
+assert.ok(ids.includes("hrDirectoryLayoutChoice"));
+console.log("Directory fit and wide mode decisions validated.");

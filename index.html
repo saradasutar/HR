@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261207-v210-compact-pause" as="script">
+  <link rel="preload" href="app.js?v=20261207-v211-directory" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -733,6 +733,41 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
 #dashboardView .hr-management-nav .sidebar-nav-item:focus-visible{outline:2px solid #0d9488}
 @media(max-width:600px){#hrNoticeboard .hr-notice-row [data-notice-pause]{min-height:34px;width:34px;min-width:34px;font-size:15px}#hrNoticeDialog .hr-notice-schedule input{font-size:16px}}
 </style>
+<style>
+/* Natural page scrolling: preserve all employee rows and use available workspace. */
+#dashboardView{overflow:clip!important}
+#dashboardView .dashboard-main{min-width:0;max-width:100%}
+#dashboardView .page-shell{width:calc(100% - 20px)!important;max-width:none!important;padding-bottom:18px}
+#dashboardView .data-panel{height:auto!important;max-height:none!important;overflow:clip!important;min-width:0}
+#dashboardView .directory-scroll-shell{display:block!important;min-width:0;max-width:100%;overflow:visible!important}
+#dashboardView #employeeTableWrap{height:auto!important;max-height:none!important;overflow-x:auto!important;overflow-y:hidden!important;overscroll-behavior:auto!important;scrollbar-gutter:auto!important;scrollbar-width:thin;touch-action:pan-x pan-y}
+#dashboardView #employeeTableWrap::-webkit-scrollbar{height:9px;width:9px}
+#dashboardView .directory-scroll-controls{display:none!important}
+#dashboardView .table-footer{padding:8px 12px!important;font-size:12px!important;gap:8px;flex-wrap:wrap}
+#dashboardView .table-footer .scroll-hint{font-size:11px!important}
+#dashboardView .hr-directory-layout-choice{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#174b5d}
+#dashboardView .hr-directory-layout-choice select{min-height:35px;max-width:125px;border:1px solid #b8d0d8;border-radius:7px;background:#fff;color:#174b5d;padding:4px 6px;font-size:12px;font-weight:650}
+@media(min-width:900px){
+#dashboardView[data-directory-fit=true] #employeeTableWrap{overflow:visible!important}
+#dashboardView[data-directory-fit=true] #employeeTable{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed!important;--frozen-name-left:44px}
+#dashboardView[data-directory-fit=true] #employeeTable :is(th,td)[data-column-key]{width:auto!important;min-width:0!important;max-width:none!important;padding-inline:6px!important;overflow-wrap:anywhere!important}
+#dashboardView[data-directory-fit=true] #employeeTable :is(th,td)[data-column-key="Sl No."]{width:44px!important;min-width:44px!important;max-width:44px!important;padding-inline:3px!important}
+#dashboardView[data-directory-fit=true] #employeeTable :is(th,td)[data-column-key="Employee Name"]{width:23%!important}
+#dashboardView[data-directory-fit=true] #employeeTable :is(th,td)[data-column-key="Actions"]{width:24%!important;min-width:0!important}
+#dashboardView[data-directory-fit=true] #employeeTable thead th{position:sticky!important;top:0!important;z-index:10!important;padding:8px 5px!important;white-space:normal!important;font-size:12px!important;line-height:1.25}
+#dashboardView[data-directory-fit=true] #employeeTable thead th[data-column-key="Sl No."],#dashboardView[data-directory-fit=true] #employeeTable thead th[data-column-key="Employee Name"]{z-index:12!important}
+#dashboardView[data-directory-fit=true] #employeeTable tbody td{height:auto!important;min-height:36px;padding-block:5px!important;font-size:14px!important;line-height:1.3!important}
+#dashboardView[data-directory-fit=true] #employeeTable .value-highlight{padding:3px 5px!important;font-weight:650!important;border-radius:6px!important;line-height:1.3!important}
+#dashboardView[data-directory-fit=true] #employeeTable .employee-name-deep-blue{font-size:14px!important;font-weight:750!important}
+#dashboardView[data-directory-fit=true] #employeeTable .action-cell,#dashboardView[data-directory-fit=true] #employeeTable .inline-actions{min-width:0!important;width:auto!important;white-space:normal!important;flex-wrap:wrap!important;gap:3px!important}
+#dashboardView[data-directory-fit=true] #employeeTable .row-action{min-width:0!important;min-height:25px!important;padding:3px 5px!important;white-space:normal!important;font-size:10px!important;line-height:1.2!important}
+#dashboardView[data-directory-fit=true] #employeeTable .manual-order-controls{display:inline-flex!important;gap:2px!important}
+#dashboardView[data-directory-fit=true] #employeeTable .order-arrow{min-width:23px!important;width:23px!important;padding:2px!important}
+#dashboardView[data-directory-fit=true] #employeeTable .column-resize-handle{display:none!important}
+#dashboardView[data-directory-fit=true] #employeeTable :is(input,select,textarea){min-width:0!important;width:100%!important;max-width:100%!important}
+}
+@media(max-width:899px){#dashboardView .page-shell{padding-bottom:calc(var(--hr-mobile-nav-height,60px) + 12px)!important}#dashboardView .hr-directory-layout-choice{display:none!important}}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -783,7 +818,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v2.1.0</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v2.1.1</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -864,7 +899,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
 
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v2.1.0</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v2.1.1</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -966,6 +1001,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <select id="statusFilter" aria-label="Filter by present strength status"><option value="">All strength statuses</option></select>
           <select id="sensitivityFilter" aria-label="Filter by post sensitivity"><option value="">All post sensitivities</option></select>
           </div></details>
+          <label class="hr-directory-layout-choice" title="Auto fits short column selections; Fit wraps all selected columns; Wide preserves custom widths"><span>View</span><select id="hrDirectoryLayoutChoice" aria-label="Employee table layout"><option value="auto">Auto fit</option><option value="fit">Fit width</option><option value="wide">Wide table</option></select></label>
           <button id="clearFilters" class="text-btn" type="button" title="Clear the current filters and reset the saved default filter view">Clear</button>
         </div>
 
@@ -990,7 +1026,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <button id="hrMobileMore" type="button" class="soft-btn" hidden>Show more employees</button>
         </section>
         <div class="directory-scroll-shell">
-          <div id="employeeTableWrap" class="table-wrap" tabindex="0" aria-label="Filtered employee directory. Scroll vertically to view every matching employee and horizontally to view all selected columns.">
+          <div id="employeeTableWrap" class="table-wrap" tabindex="0" aria-label="Employee directory. Scroll the page for all records. Wide tables can scroll horizontally.">
             <table id="employeeTable">
               <thead><tr id="tableHead"></tr></thead>
               <tbody id="tableBody"></tbody>
@@ -1005,7 +1041,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
 
         <footer class="table-footer">
           <span id="pageInfo">Showing 0 employees</span>
-          <span class="scroll-hint">Use the visible ▲ ▼ buttons or scrollbar · Swipe on mobile</span>
+          <span class="scroll-hint" id="hrDirectoryLayoutHint">Scroll the page to view all employees</span>
         </footer>
       </section>
     </main>
@@ -1817,8 +1853,8 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261207-v210-compact-pause"></script>
-  <script src="app.js?v=20261207-v210-compact-pause"></script>
+  <script src="hr-xlsx.js?v=20261207-v211-directory"></script>
+  <script src="app.js?v=20261207-v211-directory"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {

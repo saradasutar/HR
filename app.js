@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "2.1.0",
+    FRONTEND_VERSION: "2.1.1",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -603,7 +603,7 @@ function buildTableHeader() {
       })
     }
     const r = columnVisualClass(e);
-    r && t.classList.add(r), isLongDashboardTextColumn(e) && t.classList.add("long-text-dashboard-column"), "Actions" !== e && addColumnResizeHandle(t, e), refs.tableHead.appendChild(t)
+    r && t.classList.add(r), isLongDashboardTextColumn(e) && t.classList.add("long-text-dashboard-column"), "Actions" !== e && refs.dashboardView.dataset.directoryFit!=="true" && addColumnResizeHandle(t, e), refs.tableHead.appendChild(t)
   }), updateResetColumnWidthsButton()
 }
 
@@ -631,7 +631,8 @@ function setColumnWidth(e, t) {
 function applySavedColumnWidths() {
   refs.employeeTable.style.removeProperty("--frozen-name-left");
   const e = readSavedColumnWidths();
-  Object.entries(e).forEach(([e, t]) => setColumnWidth(e, t)), updateResetColumnWidthsButton()
+  if(refs.dashboardView.dataset.directoryFit!=="true")Object.entries(e).forEach(([e, t]) => setColumnWidth(e, t));
+  updateResetColumnWidthsButton()
 }
 
 function addColumnResizeHandle(e, t) {
@@ -1777,6 +1778,7 @@ function moveFilteredEmployee(e, t) {
 
 function renderTable() {
   hrMobileRender_();
+  hrDirectoryLayout_();
   const xlsx=document.getElementById("hrDirectoryXlsx");if(xlsx)xlsx.disabled=!state.filtered.length||!state.token;
   buildTableHeader();
   const e = visibleTableColumns();
@@ -1821,8 +1823,8 @@ function renderTable() {
   }).join(""), refs.tableBody.querySelectorAll(".inline-long-text").forEach(e => {
     e.style.height = "auto", e.style.height = `${e.scrollHeight}px`
   }), applySavedColumnWidths(), refs.emptyState.hidden = 0 !== t, refs.employeeTable.hidden = 0 === t;
-  const s = state.headerEditEnabled ? " · Header editing is on — rename headings, then choose Save headers" : hasActiveDashboardFilter() ? " · Filtered view — click a header arrow to sort or use row ↑ ↓ to arrange manually; choose Edit filtered row, then Save" + (state.activeFilterViewName ? ` · Saved view: "${state.activeFilterViewName}"` : state.savedOrderRestored ? " · Saved order restored" : state.manualOrderActive ? " · Unsaved manual order" : "") : isDashboardColumnCustomized() ? ` · Custom view: ${e.length} selected columns` : state.directEditEnabled ? " · Row editing is on — choose Edit row, then Save" : t ? " · Click a row for full details" : "";
-  refs.resultSummary.textContent = `${t} record${1===t?"":"s"}${state.search?" matching search":""}${s}`, refs.pageInfo.textContent = t ? `Showing all ${t} employee${1===t?"":"s"} · Use the visible ▲ ▼ buttons or scrollbar to view every row` : "Showing 0 employees", updateSaveOrderButtons(), requestAnimationFrame(updateDirectoryScrollButtons)
+  const s = state.headerEditEnabled ? " · Header editing is on — rename headings, then choose Save headers" : hasActiveDashboardFilter() ? " · Filtered view · Sort by heading · Edit or arrange rows" + (state.activeFilterViewName ? ` · Saved view: "${state.activeFilterViewName}"` : state.savedOrderRestored ? " · Saved order restored" : state.manualOrderActive ? " · Unsaved manual order" : "") : isDashboardColumnCustomized() ? ` · Custom view: ${e.length} selected columns` : state.directEditEnabled ? " · Row editing is on — choose Edit row, then Save" : t ? " · Click a row for full details" : "";
+  refs.resultSummary.textContent = `${t} record${1===t?"":"s"}${state.search?" matching search":""}${s}`, refs.pageInfo.textContent = t ? `Showing all ${t} employee${1===t?"":"s"} · Scroll the page to view every row` : "Showing 0 employees", updateSaveOrderButtons(), requestAnimationFrame(updateDirectoryScrollButtons)
 }
 
 function toggleDirectEdit() {
@@ -6048,3 +6050,38 @@ async function hrNoticePublish_(config){
   }
 }
 document.addEventListener("DOMContentLoaded",hrNoticeInit_);
+
+
+/* Directory reading modes: normal document scroll; fit compact selections, retain
+   wide-table horizontal overflow and saved widths as an explicit option. */
+function hrDirectoryFitDecision_(choice,count,width){
+  if(width<900)return false;
+  return choice==="fit"||choice==="auto"&&count<=6;
+}
+function hrDirectoryLayout_(){
+  const select=document.getElementById("hrDirectoryLayoutChoice");
+  if(!select||!refs.dashboardView)return;
+  const fit=hrDirectoryFitDecision_(select.value,visibleTableColumns().length,window.innerWidth);
+  refs.dashboardView.dataset.directoryFit=String(fit);
+  const hint=document.getElementById("hrDirectoryLayoutHint");
+  if(hint)hint.textContent=fit?"Fit to available width · Scroll page":"Scroll page · Swipe sideways for additional columns";
+}
+function hrDirectoryLayoutInit_(){
+  const choice=document.getElementById("hrDirectoryLayoutChoice");
+  if(!choice)return;
+  const key="hrDirectoryReadingLayoutV1";
+  try{const saved=localStorage.getItem(key);if(["auto","fit","wide"].includes(saved))choice.value=saved;}catch{}
+  choice.addEventListener("change",()=>{
+    if(!state.token||refs.dashboardView.hidden)return;
+    if(state.inlineEditCode||state.headerLabelsDirty){showToast("Finish or cancel the current edit before changing table layout.",true);choice.value=choice.dataset.previous||"auto";return;}
+    choice.dataset.previous=choice.value;try{localStorage.setItem(key,choice.value);}catch{}
+    renderTable();
+  });
+  choice.dataset.previous=choice.value;
+  window.addEventListener("resize",debounce(()=>{
+    if(!state.token||refs.dashboardView.hidden||state.inlineEditCode||state.headerLabelsDirty)return;
+    const before=refs.dashboardView.dataset.directoryFit;hrDirectoryLayout_();
+    if(before!==refs.dashboardView.dataset.directoryFit)renderTable();
+  },150));
+}
+document.addEventListener("DOMContentLoaded",hrDirectoryLayoutInit_);
