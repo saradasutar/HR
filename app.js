@@ -3819,7 +3819,18 @@ function apiRequest(e, t, r = !0) {
             }, 0), o(t)
           }
       };
-    window.addEventListener("message", m), document.body.append(n, a), a.submit()
+    try {
+      window.addEventListener("message", m);
+      document.body.append(n, a);
+      a.submit();
+    } catch (error) {
+      if (!d) {
+        d = true;
+        clearTimeout(u);
+        c();
+        o(Object.assign(new Error("Unable to send the request. Check the connection and refresh before retrying."), {code:"REQUEST_SEND_FAILED"}));
+      }
+    }
   })
 }
 
