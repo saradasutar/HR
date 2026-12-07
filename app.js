@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "2.0.1",
+    FRONTEND_VERSION: "2.0.2",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -3745,6 +3745,7 @@ async function createBackup(legacy) {
 }
 async function openAdministrationSettings() {
   if(state.role!=="admin"||!state.token||refs.dashboardView.hidden)return;
+  if(isMobileSidebarWidth())closeMobileSidebar();
   refs.securitySettingsError.textContent="";
   if(!refs.administrationDialog.open)refs.administrationDialog.showModal();
   hrAdminSection_("modules");
@@ -5647,6 +5648,7 @@ const hrGlobalCommands_=[
   ["addEmployeeButton","Add employee","new staff create employee"],
   ["refreshButton","Refresh employee directory","reload sync update"],
   ["administrationButton","Administration Centre","settings modules permissions security storage layout"],
+  ["hrNoticeSettingsButton","Noticeboard Management","ticker moving text pending work notices color background"],
   ["backupButton","Backup & Recovery","backup snapshot restore csv"],
   ["customizeStatsButton","Customize statistics","cards counts layout"],
   ["changePasswordButton","Change password","security credentials password"]
@@ -5881,7 +5883,7 @@ function hrNoticeNormalize_(raw,admin){
   const color=(v,fallback)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
   return {enabled:raw?.enabled!==false,speed:[25,45,70].includes(raw?.speed)?raw.speed:45,lines:defaults.map((d,i)=>{
     const v=raw?.lines?.[i]||{};
-    return {source:allowed.includes(v.source)?v.source:d.source,text:typeof v.text==="string"?v.text.replace(/[\r\n]+/g," ").trim().slice(0,300):"",fg:color(v.fg,d.fg),bg:color(v.bg,d.bg),accent:color(v.accent,d.accent)};
+    return {source:allowed.includes(v.source)?v.source:d.source,text:typeof v.text==="string"?v.text.replace(/\r\n?/g,"\n").trim().slice(0,600):"",fg:color(v.fg,d.fg),bg:color(v.bg,d.bg),accent:color(v.accent,d.accent)};
   })};
 }
 function hrNoticeKey_(){return "hrNoticeboardV1:"+encodeURIComponent(String(state.username||"").toLowerCase())+":"+state.role;}
@@ -5897,11 +5899,11 @@ function hrNoticeReset_(){
   hrNoticeOwner_="";hrNoticeConfig_=null;hrNoticePaused_=false;
   const b=document.getElementById("hrNoticeboard"),d=document.getElementById("hrNoticeDialog");
   if(b){b.hidden=true;b.querySelector("[data-notice-lines]").replaceChildren();}
-  if(d){if(d.open)d.close();d.querySelector("[data-notice-fields]").replaceChildren();d.querySelector("[data-notice-status]").textContent="";}
+  if(d){if(d.open)d.close();d.querySelector("[data-notice-fields]").replaceChildren();d.querySelector("[data-notice-preview]").replaceChildren();d.querySelector("[data-notice-status]").textContent="";}
 }
 function hrNoticeText_(line,rows,sources,admin){
   if(line.source==="off")return "";
-  if(line.source==="manual")return line.text;
+  if(line.source==="manual")return line.text.split(/\n+/).map(v=>v.trim()).filter(Boolean).join("  •  ");
   const pending=rows.filter(r=>r.category==="pending");
   const join=items=>items.join("  •  ");
   if(line.source==="summary"){
@@ -5935,7 +5937,7 @@ function hrNoticeRender_(){
     for(const item of items){
       const row=document.createElement("div");row.className="hr-notice-row";row.style.color=item.fg;row.style.backgroundColor=item.bg;row.style.borderInlineStartColor=item.accent;
       const label=document.createElement("strong");label.className="hr-notice-label";label.textContent=({summary:"Pending",subjects:"Work items",attention:"Attention",manual:"Notice"})[item.source];label.style.borderColor=item.accent;
-      const viewport=document.createElement("div");viewport.className="hr-notice-viewport";
+      const viewport=document.createElement("div");viewport.className="hr-notice-viewport";viewport.tabIndex=0;viewport.setAttribute("aria-label",label.textContent+" moving text");
       const track=document.createElement("div");track.className="hr-notice-track";track.style.animationDuration=Math.max(c.speed,Math.ceil(item.message.length/4))+"s";
       const first=document.createElement("span");first.textContent=item.message;
       const copy=first.cloneNode(true);copy.setAttribute("aria-hidden","true");track.append(first,copy);viewport.append(track);row.append(label,viewport);target.append(row);
@@ -5946,12 +5948,17 @@ function hrNoticeRender_(){
 }
 function hrNoticeOpen_(){
   if(!state.token||!state.username||refs.dashboardView.hidden)return;
-  const d=document.getElementById("hrNoticeDialog"),f=d.querySelector("form"),c=hrNoticeRead_(),admin=state.role==="admin";
+  if(isMobileSidebarWidth())closeMobileSidebar();
+  hrNoticePopulate_(hrNoticeRead_());
+  const d=document.getElementById("hrNoticeDialog");if(!d.open)d.showModal();
+}
+function hrNoticePopulate_(c){
+  const d=document.getElementById("hrNoticeDialog"),f=d.querySelector("form"),admin=state.role==="admin";
   f.elements.enabled.checked=c.enabled;f.elements.speed.value=String(c.speed);
   const fields=d.querySelector("[data-notice-fields]");fields.replaceChildren();
   for(const [i,line] of c.lines.entries()){
     const box=document.createElement("fieldset");box.className="hr-notice-fieldset";
-    box.innerHTML='<legend>Line '+(i+1)+'</legend><label>Display<select data-source></select></label><label data-manual-label>Manual notice (general text only)<textarea data-manual maxlength="300" rows="2"></textarea></label><div class="hr-notice-colors"><label>Text<input type="color" data-color="fg"></label><label>Background<input type="color" data-color="bg"></label><label>Accent / highlighter<input type="color" data-color="accent"></label></div>';
+    box.innerHTML='<legend>Line '+(i+1)+'</legend><label>Display<select data-source></select></label><label data-manual-label>Manual notices · one per line<textarea data-manual maxlength="600" rows="4" placeholder="General notice only"></textarea></label><div class="hr-notice-colors"><label>Text<input type="color" data-color="fg"></label><label>Background<input type="color" data-color="bg"></label><label>Accent / highlighter<input type="color" data-color="accent"></label></div>';
     const select=box.querySelector("[data-source]");
     for(const [v,label] of [["off","Hide this line"],["summary","Pending work summary"],...(admin?[["subjects","Pending work subjects"]]:[]),["attention","Deadline summary"],["manual","Manual notice"]])select.add(new Option(label,v));
     select.value=line.source;const manual=box.querySelector("[data-manual]");manual.value=line.text;
@@ -5960,7 +5967,22 @@ function hrNoticeOpen_(){
     fields.append(box);
   }
   d.querySelector("[data-notice-status]").textContent="";
-  if(!d.open)d.showModal();
+  hrNoticePreview_();
+}
+function hrNoticeDraft_(){
+  const d=document.getElementById("hrNoticeDialog"),f=d.querySelector("form");
+  return hrNoticeNormalize_({enabled:f.elements.enabled.checked,speed:Number(f.elements.speed.value),lines:[...d.querySelectorAll("fieldset")].map(box=>({source:box.querySelector("[data-source]").value,text:box.querySelector("[data-manual]").value,...Object.fromEntries([...box.querySelectorAll("[data-color]")].map(input=>[input.dataset.color,input.value]))}))},state.role==="admin");
+}
+function hrNoticePreview_(){
+  if(!state.token||refs.dashboardView.hidden)return;
+  const d=document.getElementById("hrNoticeDialog"),target=d.querySelector("[data-notice-preview]"),c=hrNoticeDraft_();target.replaceChildren();
+  const sources=hrAlertSession_===state.token?hrAlertSources_:{employee:null,reminder:null,diary:null},rows=hrAlertSession_===state.token?hrAlertRows_():[];
+  for(const line of c.enabled?c.lines:[]){const message=hrNoticeText_(line,rows,sources,state.role==="admin");if(!message)continue;
+    const row=document.createElement("div");row.className="hr-notice-row";row.style.color=line.fg;row.style.backgroundColor=line.bg;row.style.borderInlineStartColor=line.accent;
+    const label=document.createElement("strong");label.className="hr-notice-label";label.textContent=({summary:"Pending",subjects:"Work items",attention:"Attention",manual:"Notice"})[line.source];label.style.borderColor=line.accent;
+    const content=document.createElement("div");content.className="hr-notice-preview-text";content.textContent=message;row.append(label,content);target.append(row);
+  }
+  if(!target.children.length){const p=document.createElement("p");p.textContent="Noticeboard hidden or no text entered.";target.append(p);}
 }
 function hrNoticeInit_(){
   const b=document.getElementById("hrNoticeboard"),d=document.getElementById("hrNoticeDialog"),launch=document.getElementById("hrNoticeSettingsButton");
@@ -5968,10 +5990,14 @@ function hrNoticeInit_(){
   launch.addEventListener("click",hrNoticeOpen_);
   b.querySelector("[data-notice-pause]").addEventListener("click",()=>{if(state.token){hrNoticePaused_=!hrNoticePaused_;hrNoticeRender_();}});
   d.querySelector("[data-notice-close]").addEventListener("click",()=>d.close());
+  d.querySelector("[data-notice-cancel]").addEventListener("click",()=>d.close());
+  d.querySelector("[data-notice-reset]").addEventListener("click",()=>hrNoticePopulate_(hrNoticeNormalize_(null,state.role==="admin")));
+  d.querySelector("form").addEventListener("input",hrNoticePreview_);
+  d.querySelector("form").addEventListener("change",hrNoticePreview_);
+  d.addEventListener("close",()=>{d.querySelector("[data-notice-preview]").replaceChildren();d.querySelector("[data-notice-fields]").replaceChildren();});
   d.querySelector("form").addEventListener("submit",e=>{
     e.preventDefault();if(!state.token||!state.username||!d.open||refs.dashboardView.hidden)return;
-    const f=e.currentTarget,raw={enabled:f.elements.enabled.checked,speed:Number(f.elements.speed.value),lines:[...d.querySelectorAll("fieldset")].map(box=>({source:box.querySelector("[data-source]").value,text:box.querySelector("[data-manual]").value,...Object.fromEntries([...box.querySelectorAll("[data-color]")].map(input=>[input.dataset.color,input.value]))}))};
-    const next=hrNoticeNormalize_(raw,state.role==="admin");
+    const next=hrNoticeDraft_();
     try{localStorage.setItem(hrNoticeKey_(),JSON.stringify(next));}catch{d.querySelector("[data-notice-status]").textContent="Browser storage unavailable; settings not saved.";return;}
     hrNoticeConfig_=next;hrNoticeOwner_=hrNoticeKey_();hrNoticeRender_();d.close();showToast("Noticeboard preferences saved on this browser.");
   });

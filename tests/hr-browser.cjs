@@ -169,6 +169,23 @@ async function run(browser,port,role,viewport){
     if(await target.evaluate(el=>Boolean(el.closest("#hrSecondaryNav:not([open])"))))await page.locator("#hrSecondaryNav > summary").click();
     await target.click();
   }
+  await visible(page,"#hrNoticeboard");
+  assert.equal(await page.locator("#hrNoticeboard .hr-notice-row").count(),2);
+  await launch("hrNoticeSettingsButton");await visible(page,"#hrNoticeDialog");
+  const notice=page.locator("#hrNoticeDialog");
+  assert.equal(await notice.locator("[data-source]").first().locator('option[value="subjects"]').count(),role==="admin"?1:0);
+  await notice.locator("[data-source]").first().selectOption("manual");
+  await notice.locator("[data-manual]").first().fill("Synthetic notice one\nSynthetic notice two");
+  await notice.locator("[data-notice-preview]").getByText(/Synthetic notice one.*Synthetic notice two/).waitFor();
+  await notice.locator('button[type="submit"]').click();
+  await page.locator("#hrNoticeboard").getByText(/Synthetic notice one.*Synthetic notice two/).first().waitFor();
+  await page.locator("[data-notice-pause]").click();
+  assert.equal(await page.locator("[data-notice-pause]").getAttribute("aria-pressed"),"true");
+  await page.locator("[data-notice-pause]").click();
+  await launch("hrNoticeSettingsButton");
+  await notice.locator("[data-notice-reset]").click();
+  await notice.locator('button[type="submit"]').click();
+  await page.locator("#hrNoticeboard").getByText(/Open work:/).first().waitFor();
   await launch("hrWorkButton");await visible(page,"#hrWorkDialog");
   await page.locator("#hrWorkDialog [data-work-results]").getByText("Synthetic deadline",{exact:true}).waitFor();
   assert.equal(await page.locator("#hrWorkDialog [data-work-add]").isVisible(),role==="admin");
@@ -223,7 +240,7 @@ async function run(browser,port,role,viewport){
     await close(page,"hrCustomDialog");
   }else assert.equal(await page.locator("#hrCustomButton").isVisible(),false);
   if(role==="admin"){
-    await page.locator("#hrHeaderMenu > summary").click();await page.locator("#administrationButton").click();await visible(page,"#administrationDialog");
+    await launch("administrationButton");await visible(page,"#administrationDialog");
     const admin=page.locator("#administrationDialog"),ready=admin.locator("[data-admin-refresh]");
     await ready.waitFor({state:"visible"});await page.waitForFunction(()=>!document.querySelector("[data-admin-refresh]").disabled);
     assert.equal(await admin.locator("[data-admin-tab=modules]").getAttribute("aria-pressed"),"true");

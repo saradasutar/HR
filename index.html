@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261207-v201-notice" as="script">
+  <link rel="preload" href="app.js?v=20261207-v202-workspace" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -686,6 +686,36 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
 @media(prefers-reduced-motion:reduce){.hr-notice-track{animation:none!important;transform:none!important}.hr-notice-track span[aria-hidden=true]{display:none}.hr-notice-viewport{overflow-x:auto}}
 @media print{#hrNoticeboard,#hrNoticeDialog{display:none!important}}
 </style>
+<style>
+/* Permanent management links are independent of office-configured register order. */
+#dashboardSidebar .hr-management-nav{display:grid;gap:3px;min-width:0;margin:6px 0;padding-top:5px;border-top:1px solid #a9c7cf70}
+#dashboardSidebar .hr-management-title{font-size:10px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;margin:4px 7px}
+#dashboardSidebar.collapsed .hr-management-title{display:none!important}
+#dashboardSidebar .hr-management-nav .sidebar-nav-label{white-space:normal;overflow-wrap:normal;line-height:1.25}
+#dashboardSidebar .hr-management-nav .sidebar-nav-item{min-width:0;width:100%;text-align:left}
+#hrNoticeDialog:not([open]),#administrationDialog:not([open]){display:none!important}
+#hrNoticeDialog[open],#administrationDialog[open]{position:fixed!important;inset:0!important;margin:auto!important;max-width:calc(100vw - 20px)!important;max-height:calc(100dvh - 20px)!important;overflow:hidden}
+#hrNoticeDialog[open]{width:min(820px,calc(100vw - 20px))!important}
+#hrNoticeDialog form,#administrationDialog form{min-width:0}
+#hrNoticeDialog .hr-notice-settings{max-height:min(65dvh,650px);overflow-y:auto;overscroll-behavior:contain}
+#hrNoticeDialog [data-notice-fields]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#hrNoticeDialog .hr-notice-fieldset{margin:0}
+#hrNoticeDialog .hr-notice-preview{margin:12px 0;padding:9px;border:1px solid #c5d9df;border-radius:8px;background:#f6fafb}
+#hrNoticeDialog .hr-notice-preview h3{margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between;gap:5px;align-items:center}
+#hrNoticeDialog .hr-notice-preview h3 small{font-size:10px;font-weight:500;color:#496775}
+#hrNoticeDialog [data-notice-preview]{display:grid;gap:4px}
+#hrNoticeDialog .hr-notice-preview-text{flex:1;min-width:0;overflow:auto;white-space:nowrap;padding:4px 6px}
+#hrNoticeDialog .hr-notice-local-hint{margin:12px 0 0;color:#496775}
+#hrNoticeDialog [data-notice-status]:empty{display:none}
+#hrNoticeDialog .modal-footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.hr-notice-viewport{container-type:inline-size}
+.hr-notice-track span{min-width:100cqw;box-sizing:border-box}
+#hrNoticeboard.is-paused .hr-notice-viewport:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+#hrNoticeboard .hr-notice-track{animation-play-state:running}
+#hrNoticeboard .hr-notice-viewport:hover .hr-notice-track,#hrNoticeboard .hr-notice-viewport:focus-within .hr-notice-track{animation-play-state:paused}
+@media(max-width:600px){#hrNoticeDialog [data-notice-fields]{grid-template-columns:1fr;gap:8px}#hrNoticeDialog .hr-notice-settings{padding:9px}#hrNoticeDialog .modal-footer button{min-height:40px}#hrNoticeDialog .hr-notice-colors{gap:8px}}
+@media print{#hrNoticeDialog,#administrationDialog{display:none!important}}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -736,7 +766,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v2.0.1</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v2.0.2</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -766,6 +796,11 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
       <button id="hrHealthButton" class="sidebar-nav-item admin-only" type="button" aria-haspopup="dialog" title="Data integrity and backup health" hidden><span class="sidebar-nav-icon" aria-hidden="true">✓</span><span class="sidebar-nav-label">System Health</span></button>
         </div>
       </details>
+      <div class="hr-management-nav" aria-label="Management">
+        <span class="sidebar-section-label hr-management-title">Management</span>
+        <button id="hrNoticeSettingsButton" class="sidebar-nav-item" type="button" aria-haspopup="dialog" title="Noticeboard management"><span class="sidebar-nav-icon" aria-hidden="true">▰</span><span class="sidebar-nav-label">Noticeboard Management</span></button>
+        <button id="administrationButton" class="sidebar-nav-item admin-only" type="button" aria-haspopup="dialog" title="Administration and security settings" aria-label="Open Administration and security settings" hidden><span class="sidebar-nav-icon" aria-hidden="true">⚙</span><span class="sidebar-nav-label">Administration</span></button>
+      </div>
       <details class="hr-quick-diary-fold">
         <summary title="Expand quick diary">Quick Diary <span aria-hidden="true">+</span></summary>
         <div class="sidebar-quick-diary">
@@ -809,15 +844,15 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
             <summary aria-label="Dashboard settings and information">Settings <span aria-hidden="true">▾</span></summary>
             <div class="hr-header-menu-body" role="group" aria-label="Dashboard settings and information">
             <button id="backupButton" class="soft-btn admin-only" type="button">Create backup</button>
-            <button id="administrationButton" class="soft-btn admin-only admin-settings-btn" type="button" title="Administration and security settings" aria-label="Open Administration and security settings"><span aria-hidden="true">⚙</span><span class="admin-settings-label">Administration</span></button>
+
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v2.0.1</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v2.0.2</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
 
-              <button id="hrNoticeSettingsButton" type="button" class="soft-btn">Noticeboard settings</button>
+
               <button id="changePasswordButton" type="button" class="soft-btn" hidden>Change password</button>
             </div>
           </details>
@@ -835,7 +870,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
       </section>
 
       <section id="hrNoticeboard" aria-label="HR noticeboard" hidden><div data-notice-lines></div><button type="button" data-notice-pause aria-pressed="false" title="Pause moving text and show it as scrollable text">Pause</button></section>
-      <dialog id="hrNoticeDialog" class="modal"><form><header class="modal-header"><div><p class="eyebrow accent">Dashboard</p><h2>Noticeboard settings</h2><p>Two independently configurable moving lines.</p></div><button type="button" class="modal-close" data-notice-close aria-label="Close">×</button></header><div class="hr-notice-settings"><p>Preferences and general manual notices are saved only for this account on this browser. Do not enter confidential information in manual notices. Automatic work items come from loaded HR records and are not saved here.</p><div class="hr-notice-global"><label><input name="enabled" type="checkbox"> Show noticeboard</label><label>Speed <select name="speed"><option value="25">Fast</option><option value="45">Normal</option><option value="70">Slow</option></select></label></div><div data-notice-fields></div><p role="status" data-notice-status></p></div><footer class="modal-footer"><button class="primary-btn" type="submit">Save settings</button></footer></form></dialog>
+
       <dialog id="statCardDialog" class="modal small-modal">
         <form method="dialog">
           <header class="modal-header">
@@ -1616,6 +1651,19 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
     </div>
   </dialog>
 
+  <dialog id="hrNoticeDialog" class="modal hr-management-dialog" aria-labelledby="hrNoticeDialogTitle">
+    <form>
+      <header class="modal-header"><div><p class="eyebrow accent">HR workspace · Management</p><h2 id="hrNoticeDialogTitle">Noticeboard Management</h2><p>Manage both lines from one place.</p></div><button type="button" class="modal-close" data-notice-close aria-label="Close">×</button></header>
+      <div class="hr-notice-settings">
+        <div class="hr-notice-global"><label><input name="enabled" type="checkbox"> Show noticeboard</label><label>Speed <select name="speed"><option value="25">Fast</option><option value="45">Normal</option><option value="70">Slow</option></select></label></div>
+        <section class="hr-notice-preview"><h3>Live preview <small>Changes not saved yet</small></h3><div data-notice-preview></div></section>
+        <div data-notice-fields></div>
+        <p class="hr-notice-local-hint">Settings and general manual notices are saved only for this signed-in account on this browser. Do not enter confidential information in manual notices. Automatic work items use loaded HR records and are not copied into browser storage by this feature.</p>
+        <p role="status" data-notice-status></p>
+      </div>
+      <footer class="modal-footer"><button class="soft-btn" type="button" data-notice-reset>Restore defaults</button><button class="soft-btn" type="button" data-notice-cancel>Cancel</button><button class="primary-btn" type="submit">Save settings</button></footer>
+    </form>
+  </dialog>
   <dialog id="administrationDialog" class="modal security-settings-modal">
     <form id="securitySettingsForm" method="dialog" novalidate>
       <header class="modal-header"><div><p class="eyebrow accent">Administration</p><h2>Administration Centre</h2><p>Manage optional facilities, access and storage.</p></div><button class="modal-close" type="button" data-close-dialog="administrationDialog" aria-label="Close security settings">×</button></header>
@@ -1752,8 +1800,8 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261207-v201-notice"></script>
-  <script src="app.js?v=20261207-v201-notice"></script>
+  <script src="hr-xlsx.js?v=20261207-v202-workspace"></script>
+  <script src="app.js?v=20261207-v202-workspace"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {

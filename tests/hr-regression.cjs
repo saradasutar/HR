@@ -125,3 +125,9 @@ assert.equal(run('hrNoticeText_({source:"summary"},[],{employee:{pendingKey:""}}
 assert.equal(run('hrNoticeText_({source:"summary"},[{category:"pending",days:-1,priority:"H"}],{employee:{pendingKey:"Pending Work"}},true)'),"Open work: 1  •  Past due: 1  •  High priority: 1  •  Due today: 0");
 for(const id of ["hrNoticeboard","hrNoticeDialog","hrNoticeSettingsButton"])assert.ok(ids.includes(id),"Missing "+id);
 console.log("Noticeboard defaults, viewer permissions, safe colors, manual text and live summary validated.");
+
+assert.equal(run('hrNoticeText_({source:"manual",text:"First\\nSecond"},[],{},true)'),"First  •  Second");
+assert.ok(/<div class="hr-management-nav"[\s\S]*?id="hrNoticeSettingsButton"[\s\S]*?id="administrationButton"[\s\S]*?<\/div>/.test(html));
+assert.ok(!html.match(/<div class="hr-header-menu-body"[\s\S]*?<\/details>/)?.[0].includes('id="hrNoticeSettingsButton"'));
+assert.ok(!html.match(/<div class="hr-header-menu-body"[\s\S]*?<\/details>/)?.[0].includes('id="administrationButton"'));
+console.log("Separate sidebar management routes, no duplicate settings and multi-notice text verified.");
