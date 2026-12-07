@@ -540,6 +540,7 @@ function applyEmployeePayload(e, t = {}) {
   hrPostingAvailable_=state.role==="admin"&&e.postingModuleAvailable===true;
   hrPostingApply_(hrPostingAvailable_&&e.postingModuleEnabled===true);
   hrLayoutAccept_(e.workspaceLayout,e.workspaceLayoutAvailable===true);
+  hrNoticeOfficeAccept_(e.noticeboardOffice);
   state.verifiedBackupAvailable = e.verifiedBackupAvailable === true;
   hrBackupCentreVisibility_();
   state.customRegistersAvailable = e.customRegistersAvailable === true;
@@ -5876,7 +5877,11 @@ document.addEventListener("DOMContentLoaded",hrAuditInit_);
 /* Two-line noticeboard. Uses the authenticated alert snapshot only.
    Manual notices/preferences are local to the signed-in account on this browser.
    No employee or task records are written to browser storage by this feature. */
-let hrNoticeOwner_="",hrNoticeConfig_=null,hrNoticePaused_=[false,false];
+let hrNoticeOwner_="",hrNoticeConfig_=null,hrNoticePaused_=[false,false],hrNoticeOffice_=null,hrNoticeDraftRevision_="",hrNoticeBusy_=false;
+function hrNoticeOfficeAccept_(value){
+  hrNoticeOffice_=value&&typeof value.revision==="string"&&value.revision.length<=64&&(value.config===null||Array.isArray(value.config?.lines)&&value.config.lines.length===2)?value:null;
+  const launch=document.getElementById("hrNoticeSettingsButton");if(launch)launch.hidden=Boolean(hrNoticeOffice_?.config&&state.role!=="admin");
+}
 function hrNoticeNormalize_(raw,admin){
   const defaults=[{source:"summary",text:"",fg:"#173e51",bg:"#eaf5f6",accent:"#17685d"},{source:admin?"subjects":"attention",text:"",fg:"#7d301d",bg:"#fff5e7",accent:"#a34b16"}];
   const allowed=["off","summary","attention","manual",...(admin?["subjects"]:[])];
@@ -5889,6 +5894,7 @@ function hrNoticeNormalize_(raw,admin){
 }
 function hrNoticeKey_(){return "hrNoticeboardV1:"+encodeURIComponent(String(state.username||"").toLowerCase())+":"+state.role;}
 function hrNoticeRead_(){
+  if(hrNoticeOffice_?.config)return hrNoticeNormalize_(hrNoticeOffice_.config,state.role==="admin");
   const key=hrNoticeKey_();
   if(hrNoticeOwner_===key&&hrNoticeConfig_)return hrNoticeConfig_;
   hrNoticeOwner_=key;hrNoticePaused_=[false,false];
@@ -5897,7 +5903,7 @@ function hrNoticeRead_(){
   return hrNoticeConfig_;
 }
 function hrNoticeReset_(){
-  hrNoticeOwner_="";hrNoticeConfig_=null;hrNoticePaused_=[false,false];
+  hrNoticeOwner_="";hrNoticeConfig_=null;hrNoticePaused_=[false,false];hrNoticeOffice_=null;hrNoticeDraftRevision_="";hrNoticeBusy_=false;
   const b=document.getElementById("hrNoticeboard"),d=document.getElementById("hrNoticeDialog");
   if(b){b.hidden=true;b.querySelector("[data-notice-lines]").replaceChildren();}
   if(d){if(d.open)d.close();d.querySelector("[data-notice-fields]").replaceChildren();d.querySelector("[data-notice-preview]").replaceChildren();d.querySelector("[data-notice-status]").textContent="";}
@@ -5954,14 +5960,18 @@ function hrNoticeRender_(availableRows){
   }
 }
 function hrNoticeOpen_(){
-  if(!state.token||!state.username||refs.dashboardView.hidden)return;
+  if(!state.token||!state.username||refs.dashboardView.hidden||hrNoticeBusy_||hrNoticeOffice_?.config&&state.role!=="admin")return;
   if(isMobileSidebarWidth())closeMobileSidebar();
+  hrNoticeDraftRevision_=hrNoticeOffice_?.revision||"";
   hrNoticePopulate_(hrNoticeRead_());
   const d=document.getElementById("hrNoticeDialog");if(!d.open)d.showModal();
 }
 function hrNoticePopulate_(c){
   const d=document.getElementById("hrNoticeDialog"),f=d.querySelector("form"),admin=state.role==="admin";
   f.elements.enabled.checked=c.enabled;
+  const office=Boolean(hrNoticeOffice_&&admin);d.querySelector("[data-notice-scope]").textContent=office?"Office-wide settings · Publish to signed-in users; refresh or sign in again to receive changes.":"Personal settings · this browser only.";
+  d.querySelector("[data-notice-unpublish]").hidden=!office||!hrNoticeOffice_.config;
+  f.querySelector("button[type=submit]").textContent=office?"Publish office-wide":"Save settings";
   const fields=d.querySelector("[data-notice-fields]");fields.replaceChildren();
   for(const [i,line] of c.lines.entries()){
     const box=document.createElement("fieldset");box.className="hr-notice-fieldset";
@@ -6007,12 +6017,34 @@ function hrNoticeInit_(){
   d.querySelector("form").addEventListener("input",hrNoticePreview_);
   d.querySelector("form").addEventListener("change",hrNoticePreview_);
   d.addEventListener("close",()=>{d.querySelector("[data-notice-preview]").replaceChildren();d.querySelector("[data-notice-fields]").replaceChildren();});
+  d.querySelector("[data-notice-unpublish]").addEventListener("click",()=>{if(hrNoticeOffice_&&state.role==="admin"&&!hrNoticeBusy_&&confirm("Stop sharing this noticeboard with the office? Personal browser settings will be used instead."))hrNoticePublish_(null);});
+  d.addEventListener("cancel",e=>{if(hrNoticeBusy_)e.preventDefault();});
   d.querySelector("form").addEventListener("submit",e=>{
-    e.preventDefault();if(!state.token||!state.username||!d.open||refs.dashboardView.hidden)return;
+    e.preventDefault();if(!state.token||!state.username||!d.open||refs.dashboardView.hidden||hrNoticeBusy_||hrNoticeOffice_?.config&&state.role!=="admin")return;
     const next=hrNoticeDraft_();
     if(next.lines.some(l=>l.source==="manual"&&l.start&&l.end&&l.start>l.end)){d.querySelector("[data-notice-status]").textContent="A notice start date must not be after its expiry date.";return;}
+    if(hrNoticeOffice_&&state.role==="admin"){hrNoticePublish_(next);return;}
     try{localStorage.setItem(hrNoticeKey_(),JSON.stringify(next));}catch{d.querySelector("[data-notice-status]").textContent="Browser storage unavailable; settings not saved.";return;}
     hrNoticeConfig_=next;hrNoticeOwner_=hrNoticeKey_();hrNoticeRender_();d.close();showToast("Noticeboard preferences saved on this browser.");
   });
+}
+async function hrNoticePublish_(config){
+  const d=document.getElementById("hrNoticeDialog"),status=d.querySelector("[data-notice-status]"),token=state.token;
+  if(!token||state.role!=="admin"||!hrNoticeOffice_||!d.open||hrNoticeBusy_)return;
+  if(hrNoticeDraftRevision_!==hrNoticeOffice_.revision){status.textContent="Settings changed. Close and reopen management before saving.";return;}
+  hrNoticeBusy_=true;
+  const controls=[...d.querySelectorAll("button,input,textarea,select")].filter(el=>!el.disabled);
+  controls.forEach(el=>el.disabled=true);status.textContent="Saving office noticeboard…";
+  try{
+    const r=await apiRequest("saveHRNoticeboard",{revision:hrNoticeDraftRevision_,config});
+    if(token!==state.token)return;
+    if(r?.saved!==true||!r.noticeboardOffice||typeof r.noticeboardOffice.revision!=="string"||r.noticeboardOffice.revision===hrNoticeDraftRevision_||config!==null&&!r.noticeboardOffice.config||config===null&&r.noticeboardOffice.config!==null)throw Error("Save not confirmed.");
+    hrNoticeOfficeAccept_(r.noticeboardOffice);hrNoticeRender_();d.close();showToast(config===null?"Office sharing stopped.":"Office noticeboard published.");
+  }catch(error){
+    if(token===state.token)status.textContent="Office save not confirmed. Refresh the dashboard before retrying. "+friendlyError(error);
+  }finally{
+    controls.forEach(el=>el.disabled=false);
+    if(token===state.token)hrNoticeBusy_=false;
+  }
 }
 document.addEventListener("DOMContentLoaded",hrNoticeInit_);

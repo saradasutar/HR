@@ -17,7 +17,7 @@ const employee={"Sl No.":"1","Employee Name":"Synthetic Employee","Employee Code
 const bootstrap={version:"1.6.8",employees:[employee],columns,customColumns:[{key:"Pending Work",label:"Pending Work"},{key:"Completed Work History",label:"Completed Work History"}],columnLabels:{},sessionTimeoutMinutes:30};
 async function mock(page,port,role){
   let layout={revision:"default",nav:["hrAttentionButton","hrWorkButton","workDiaryButton","hrServiceButton","reportsButton","stickyNotesButton","fileRegisterButton","fr56Open","hrCustomButton","hrHealthButton"],pinned:5,cards:["total","present","present-sensitive","present-nonsensitive","retiring-24","group-B"],showAlerts:true,showQuickDiary:true};
-  const authorizedBootstrap={...bootstrap,adminReminderAvailable:role==="admin",adminReminderEnabled:false,postingModuleAvailable:role==="admin",postingModuleEnabled:false,workspaceLayout:layout,workspaceLayoutAvailable:role==="admin",customRegistersAvailable:role==="admin",sanctionedModuleAvailable:role==="admin",sanctionedModuleEnabled:false,personnelReviewAvailable:role==="admin",personnelReviewSettings:{macp:false,apar:false}};
+  const authorizedBootstrap={...bootstrap,...(role==="admin"?{noticeboardOffice:{revision:"default",config:null}}:{}),adminReminderAvailable:role==="admin",adminReminderEnabled:false,postingModuleAvailable:role==="admin",postingModuleEnabled:false,workspaceLayout:layout,workspaceLayoutAvailable:role==="admin",customRegistersAvailable:role==="admin",sanctionedModuleAvailable:role==="admin",sanctionedModuleEnabled:false,personnelReviewAvailable:role==="admin",personnelReviewSettings:{macp:false,apar:false}};
   let reminderEnabled=false,reminders=[],reminderRevisions=[];let postingEnabled=false,postings=[],postingRevisions=[];let definitions=[],records=[],sanctioned=false,review={macp:false,apar:false},viewer=false,storage="",timeout=30;const writes=[];
   await page.route("**/*",async route=>{
     const url=new URL(route.request().url());
@@ -31,6 +31,7 @@ async function mock(page,port,role){
     if(role==="admin"){
       const input=request.data||{};
       if(/^(saveSecuritySettings|saveHRModulePermissions|saveFileRegisterSettings|setSanctionedModule|setPersonnelReviewModule)$/.test(request.action))writes.push(request.action);
+      if(request.action==="saveHRNoticeboard"){if(input.revision!==authorizedBootstrap.noticeboardOffice.revision)errorCode="NOTICE_CONFLICT";else{authorizedBootstrap.noticeboardOffice={revision:"notice-"+String(Date.now()),config:input.config};data={saved:true,noticeboardOffice:authorizedBootstrap.noticeboardOffice};}}
       if(request.action==="getAdminReminderModule")data={enabled:reminderEnabled};
       if(request.action==="setAdminReminderModule"){reminderEnabled=input.enabled;authorizedBootstrap.adminReminderEnabled=reminderEnabled;data={enabled:reminderEnabled};}
       if(request.action==="getAdminReminders")data={records:reminders};
@@ -184,6 +185,7 @@ async function run(browser,port,role,viewport){
   await pause2.click();assert.equal(await pause1.getAttribute("aria-pressed"),"true");assert.equal(await pause2.getAttribute("aria-pressed"),"true");
   await pause1.click();assert.equal(await pause1.getAttribute("aria-pressed"),"false");assert.equal(await pause2.getAttribute("aria-pressed"),"true");await pause2.click();
   await launch("hrNoticeSettingsButton");
+  if(role==="admin")assert.equal(await notice.locator("button[type=submit]").textContent(),"Publish office-wide");
   await notice.locator("[data-notice-reset]").click();
   await notice.locator('button[type="submit"]').click();
   await page.locator("#hrNoticeboard").getByText(/Open work:/).first().waitFor();

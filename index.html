@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261207-v210-notice" as="script">
+  <link rel="preload" href="app.js?v=20261207-v210-office-notice" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -1675,10 +1675,10 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
         <div class="hr-notice-global"><label><input name="enabled" type="checkbox"> Show noticeboard</label><button type="button" class="soft-btn" data-notice-clear-all>Clear manual notices on both lines</button></div>
         <section class="hr-notice-preview"><h3>Live preview <small>Changes not saved yet</small></h3><div data-notice-preview></div></section>
         <div data-notice-fields></div>
-        <p class="hr-notice-local-hint">Settings and general manual notices are saved only for this signed-in account on this browser. Do not enter confidential information in manual notices. Automatic work items use loaded HR records and are not copied into browser storage by this feature.</p>
+        <p class="hr-notice-local-hint" data-notice-scope>Personal settings · this browser only.</p><p class="hr-notice-local-hint">Enter general office notices only, never confidential employee information. Pending-work subjects are available only to administrators. Automatic items use loaded HR records and are not copied into notice storage.</p>
         <p role="status" data-notice-status></p>
       </div>
-      <footer class="modal-footer"><button class="soft-btn" type="button" data-notice-reset>Restore defaults</button><button class="soft-btn" type="button" data-notice-cancel>Cancel</button><button class="primary-btn" type="submit">Save settings</button></footer>
+      <footer class="modal-footer"><button class="soft-btn" type="button" data-notice-unpublish hidden>Stop office sharing</button><button class="soft-btn" type="button" data-notice-reset>Restore defaults</button><button class="soft-btn" type="button" data-notice-cancel>Cancel</button><button class="primary-btn" type="submit">Save settings</button></footer>
     </form>
   </dialog>
   <dialog id="administrationDialog" class="modal security-settings-modal">
@@ -1817,8 +1817,8 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261207-v210-notice"></script>
-  <script src="app.js?v=20261207-v210-notice"></script>
+  <script src="hr-xlsx.js?v=20261207-v210-office-notice"></script>
+  <script src="app.js?v=20261207-v210-office-notice"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {
