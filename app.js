@@ -2,7 +2,7 @@
 const CONFIG = Object.freeze({
     API_URL: "https://script.google.com/macros/s/AKfycbyc13F44x6wvxRVxO3zWo6JVaom2kS-AzrGZopnF7fXb1-l55hZuPyXbY7hA-sum25G/exec",
     CHANNEL: "ADG_HR_API_V1",
-    FRONTEND_VERSION: "2.1.1",
+    FRONTEND_VERSION: "2.1.2",
     REQUIRED_BACKEND_VERSION: "1.6.4",
     REQUEST_TIMEOUT_MS: 45e3
   }),
@@ -3383,7 +3383,7 @@ function hrProfileSummary_(employee, pendingCount) {
   const countdown = !present ? "Not applicable" : days === null ? "Not recorded" : days < 0 ? "Date passed — verify" : days === 0 ? "Today" : days + " days";
   return [
     ["Elapsed since Govt joining", elapsed, "Calendar duration; not qualifying service", ""],
-    ["Current-office tenure", tenure, "From recorded office joining date", ""],
+    ["Current-office tenure", tenure, office && today && office > today ? "Recorded joining date is in the future: "+formatDate(toIsoLocal(office)) : "From recorded office joining date", office && today && office > today ? "attention" : ""],
     ["Recorded retirement", countdown, retirement ? formatDate(toIsoLocal(retirement)) : "No valid retirement date", present && days !== null && days <= 365 ? "attention" : ""],
     ["Pending work", pendingCount == null ? "Not configured" : String(pendingCount), "Non-empty recorded work lines", ""]
   ];

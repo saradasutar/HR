@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://script.google.com">
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="dns-prefetch" href="//script.google.com">
-  <link rel="preload" href="app.js?v=20261207-v211-directory" as="script">
+  <link rel="preload" href="app.js?v=20261207-v212-profile" as="script">
   <link rel="stylesheet" href="styles.css?v=20261105-work-diary-clean-layout">
 <style id="hr-monthly-highlight-20261105">
 #workDiaryDialog .diary-marker-options .hr-monthly-highlight,
@@ -768,6 +768,23 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
 }
 @media(max-width:899px){#dashboardView .page-shell{padding-bottom:calc(var(--hr-mobile-nav-height,60px) + 12px)!important}#dashboardView .hr-directory-layout-choice{display:none!important}}
 </style>
+<style>
+/* Profile details must retain their intrinsic height in the scrollable body.
+   A grid with overflow-hidden children may otherwise collapse their tracks. */
+#employeeDetailsDialog .details-content{display:block!important;flex:1 1 auto;min-height:0;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain}
+#employeeDetailsDialog .details-content>.hr-profile-section:not([hidden]){display:block!important;height:auto!important;min-height:max-content!important;max-height:none!important;overflow:visible!important;margin:0 0 10px}
+#employeeDetailsDialog .hr-profile-section>h3{display:block!important;height:auto!important;margin:0!important;padding:8px 12px!important;line-height:1.35!important}
+#employeeDetailsDialog .hr-profile-section>dl{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));height:auto!important;min-height:0;max-height:none!important;overflow:visible!important;margin:0}
+#employeeDetailsDialog .hr-profile-section .detail-row{display:block!important;min-width:0;height:auto!important;min-height:52px;max-height:none!important;overflow:visible!important;padding:8px 10px!important}
+#employeeDetailsDialog .hr-profile-section .detail-row dt,#employeeDetailsDialog .hr-profile-section .detail-row dd{display:block!important;visibility:visible!important;opacity:1!important;height:auto!important;max-height:none!important;overflow:visible!important;overflow-wrap:anywhere;line-height:1.35!important}
+#employeeDetailsDialog .hr-profile-section .detail-row dt{margin:0 0 4px!important;font-size:12px!important}
+#employeeDetailsDialog .hr-profile-section .detail-row dd{font-size:14px!important;white-space:pre-wrap}
+#employeeDetailsDialog .hr-profile-section[data-hr-profile-section="work"]>dl{grid-template-columns:minmax(0,1fr)}
+#employeeDetailsDialog .details-content>.hr-profile-milestones{margin-top:8px}
+#employeeDetailsDialog .details-content>[hidden]{display:none!important}
+@media(max-width:800px){#employeeDetailsDialog .hr-profile-section>dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){#employeeDetailsDialog .hr-profile-section>dl{grid-template-columns:minmax(0,1fr)}}
+</style>
 </head>
 <body>
   <noscript><div class="noscript">JavaScript is required to use this dashboard.</div></noscript>
@@ -818,7 +835,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
           <p class="privacy-note">Employee information is requested only after successful authentication.</p>
           <p id="loginSessionSecurityNote" class="session-security-note">🔐 Automatic sign-out setting is being checked…</p>
           <div class="version-pair login-version-pair" aria-label="Application versions">
-            <span>Frontend <strong id="loginFrontendVersion">v2.1.1</strong></span>
+            <span>Frontend <strong id="loginFrontendVersion">v2.1.2</strong></span>
             <span>Backend <strong id="loginBackendVersion">Checking…</strong></span>
           </div>
         </form>
@@ -899,7 +916,7 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
 
           <span id="lastUpdated" class="last-updated">Not yet refreshed</span>
           <div class="version-pair dashboard-version-pair" aria-label="Application versions">
-            <span>FE <strong id="dashboardFrontendVersion">v2.1.1</strong></span>
+            <span>FE <strong id="dashboardFrontendVersion">v2.1.2</strong></span>
             <span>BE <strong id="dashboardBackendVersion">Checking…</strong></span>
           </div>
           <button id="customizeStatsButton" class="soft-btn" type="button" title="Choose which stat cards to show"><span aria-hidden="true">⚙</span> Customize cards</button>
@@ -1853,8 +1870,8 @@ body.printing-service-profile #hrServicePrintArea *{color:#111!important;box-sha
   }());
   </script>
   <script src="fr56.js?v=20261104-permissions-2"></script>
-  <script src="hr-xlsx.js?v=20261207-v211-directory"></script>
-  <script src="app.js?v=20261207-v211-directory"></script>
+  <script src="hr-xlsx.js?v=20261207-v212-profile"></script>
+  <script src="app.js?v=20261207-v212-profile"></script>
   <script>
   // Delegate shortcuts to the already authorized controls. No new data access.
   document.addEventListener('click', function(event) {

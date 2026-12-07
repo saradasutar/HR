@@ -107,6 +107,19 @@ async function run(browser,port,role,viewport){
   await page.locator("#hrDirectoryTools > summary").click();
   await verifyXlsxDownload(page,"#hrDirectoryXlsx");
   await page.locator("#tableBody").getByText("Synthetic Employee",{exact:true}).click();await visible(page,"#employeeDetailsDialog");
+  const sections=page.locator("#employeeDetailsContent .hr-profile-section");
+  assert.ok(await sections.count()>=4);
+  const identity=page.locator('#employeeDetailsContent [data-hr-profile-section="identity"]');
+  assert.ok(await identity.evaluate(el=>el.clientHeight>=el.scrollHeight-2&&el.clientHeight>50),"Profile sections must not collapse to blank horizontal lines");
+  await identity.locator('[data-field="Employee Name"] dd').getByText("Synthetic Employee",{exact:true}).waitFor({state:"visible"});
+  for(const section of await sections.all()){
+    assert.ok(await section.evaluate(el=>el.clientHeight>=el.scrollHeight-2&&el.clientHeight>25),"Every profile section must display its intrinsic content height");
+  }
+  await page.locator('[data-hr-profile-tab="service"]').click();
+  assert.equal(await identity.isVisible(),false);
+  assert.equal(await page.locator('#employeeDetailsContent [data-hr-profile-section="service"].hr-profile-section').isVisible(),true);
+  await page.locator('[data-hr-profile-tab="all"]').click();
+  assert.equal(await identity.isVisible(),true);
   await page.evaluate(()=>{window.print=()=>{window.__hrPrintInvoked=true;};});
   await page.locator("#hrPrintServiceProfile").click();
   assert.equal(await page.evaluate(()=>window.__hrPrintInvoked),true);
